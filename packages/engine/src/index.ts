@@ -24,6 +24,7 @@ export * from './split.js';
 export * from './auth.js';
 export * from './destinations/box.js';
 export * from './destinations/gdrive.js';
+export * from './destinations/onedrive.js';
 export * from './quota.js';
 export * from './theme.js';
 export * from './report.js';
