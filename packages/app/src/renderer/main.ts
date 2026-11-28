@@ -19,14 +19,14 @@ const root = document.getElementById('app')!;
 
 /** The app's name, after the imported theme's logo when there is one. */
 function brand(): HTMLElement {
-  const logos = themeLogos(state!.settings.windowTheme);
+  const logos = themeLogos(ui.themePreview?.windowTheme ?? state!.settings.windowTheme);
   const img = (src: string | null, cls: string) => (src && /^data:image\//.test(src) ? h('img', { class: `logo ${cls}`, src, alt: '' }) : null);
   return h('span', { class: 'brand' }, img(logos.dark, 'logo-dark'), img(logos.light, 'logo-light'), 'camera-dit');
 }
 
 function render(): void {
   if (!state) return;
-  applyTheme(state.settings.windowTheme);
+  applyTheme(ui.themePreview?.windowTheme ?? state.settings.windowTheme);
   const active = state.jobs.filter((j) => j.status === 'running' || j.status === 'queued' || j.status === 'paused').length;
   const top = h(
     'header',

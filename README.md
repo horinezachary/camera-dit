@@ -17,6 +17,10 @@ the report as a PDF; without it the engine writes the same report as HTML.
 The imported theme also styles the app window: its colours and logo replace the default look, and the window follows
 the system light or dark setting when the theme has both versions. Removing the theme brings the default look back.
 
+Settings can also make a theme from scratch or edit the one in use: its name, the report title, and each version's
+colours and logo, with the window showing each change as it is made. Export theme file saves it as an `rcs-theme/2`
+file, written the way the Rack Control Surface app writes its own, so the same file loads in either app.
+
 ## Google Shared Drives
 
 Sign in with the Google account that is a member of the client's shared drive, then pick the drive and folder.

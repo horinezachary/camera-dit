@@ -36,7 +36,12 @@ import {
   onedrivePreset,
   parseTheme,
   reportBranding,
+  themeFile,
+  themeFileName,
   windowTheme,
+  DARK_PALETTE,
+  LIGHT_PALETTE,
+  THEME_FORMAT,
   scanVolume,
   summarisePlan,
   writeFileAtomic,
@@ -73,7 +78,10 @@ import type {
   PlanView,
   PresetInput,
   PresetView,
-  SettingsInput
+  SettingsInput,
+  ThemeDraft,
+  ThemeEditView,
+  ThemePreview
 } from '../shared/api.js';
 import { browserSignIn } from './loopback.js';
 
@@ -654,14 +662,40 @@ export class AppCore extends EventEmitter implements CoreApi {
     } catch {
       throw new Error("That file isn't a theme: it isn't JSON.");
     }
-    try {
-      this.settings.theme = parseTheme(raw);
-    } catch (err) {
-      if (err instanceof ThemeError) throw new Error(`That theme can't be used: ${err.errors.join('; ')}`);
-      throw err;
-    }
+    this.settings.theme = checkedTheme(raw);
     await this.saveSettingsFile();
     this.changed();
+  }
+
+  /** The theme in use for the Settings editor, or a new light one to start from. */
+  async editTheme(): Promise<ThemeEditView> {
+    const t = this.settings.theme;
+    const version = (v: CustomTheme['dark'], base: typeof LIGHT_PALETTE) => v && { colors: { ...base, ...v.colors }, logo: v.logo };
+    return {
+      draft: t
+        ? { name: t.name, title: t.title, dark: version(t.dark, DARK_PALETTE), light: version(t.light, LIGHT_PALETTE) }
+        : { name: 'Custom', title: '', dark: null, light: { colors: { ...LIGHT_PALETTE }, logo: null } },
+      defaults: { dark: { ...DARK_PALETTE }, light: { ...LIGHT_PALETTE } }
+    };
+  }
+
+  /** How a draft would look. Checked like a saved theme, so a half-typed colour is an error rather than a guess. */
+  async previewTheme(draft: ThemeDraft): Promise<ThemePreview> {
+    const t = checkedTheme(draftFile(draft));
+    return { windowTheme: windowTheme(t)!, branding: reportBranding(t) };
+  }
+
+  /** Saves an edited theme. It goes through the same checks as an imported file, so it exports cleanly too. */
+  async saveTheme(draft: ThemeDraft): Promise<void> {
+    this.settings.theme = checkedTheme(draftFile(draft));
+    await this.saveSettingsFile();
+    this.changed();
+  }
+
+  /** The theme in use as an rcs-theme/2 file, for the main process to save. Null with no theme. */
+  themeExport(): { fileName: string; text: string } | null {
+    const t = this.settings.theme;
+    return t ? { fileName: themeFileName(t), text: JSON.stringify(themeFile(t), null, 2) + '\n' } : null;
   }
 
   async clearTheme(): Promise<void> {
@@ -738,4 +772,20 @@ function safeUser(): string {
   } catch {
     return '';
   }
+}
+
+/** Parses a theme, with the reason in plain words when it can't be used. */
+function checkedTheme(raw: unknown): CustomTheme {
+  try {
+    return parseTheme(raw);
+  } catch (err) {
+    if (err instanceof ThemeError) throw new Error(`That theme can't be used: ${err.errors.join('; ')}`);
+    throw err;
+  }
+}
+
+/** An editor draft in the theme file's shape. Only the fields a theme has are taken from the window. */
+function draftFile(d: ThemeDraft): Record<string, unknown> {
+  const version = (v: ThemeDraft['dark']) => (v ? { colors: v.colors, logo: v.logo } : undefined);
+  return { format: THEME_FORMAT, name: d?.name, title: d?.title, dark: version(d?.dark ?? null), light: version(d?.light ?? null) };
 }

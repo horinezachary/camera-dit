@@ -3,6 +3,7 @@
 import type { ThemeKey } from '@dit/engine';
 import { h } from './dom.js';
 import { call, message, rerender, state, ui } from './store.js';
+import { reportPreview, startThemeEdit, themeEditor } from './theme-editor.js';
 
 const SWATCHES: ThemeKey[] = ['accent', 'text', 'muted', 'border', 'bg', 'ok', 'warn', 'error'];
 
@@ -57,12 +58,41 @@ export function settingsView(): HTMLElement {
     if (!text) return;
     try {
       await call('importTheme', text);
-      ui.settingsError = null;
+      ui.themeError = null;
+      ui.themeNote = null;
     } catch (e) {
-      ui.settingsError = message(e);
+      ui.themeError = message(e);
     }
     rerender();
   };
+
+  const exportTheme = async () => {
+    try {
+      const path = await window.dit.exportThemeFile();
+      if (path) ui.themeNote = `Saved ${path.split(/[\\/]/).pop()}.`;
+      ui.themeError = null;
+    } catch (e) {
+      ui.themeError = message(e);
+    }
+    rerender();
+  };
+
+  const editing = !!ui.themeEdit;
+  const themeRow = h(
+    'div',
+    { class: 'row' },
+    h(
+      'span',
+      { class: 'grow' },
+      s.theme
+        ? h('span', null, editing ? 'Editing theme ' : 'Theme ', h('b', null, s.theme.name))
+        : h('span', { class: 'muted' }, editing ? 'A new theme. Nothing changes until you save it.' : 'No theme: the app and reports use the plain camera-dit style.')
+    ),
+    editing ? null : h('button', { onclick: importTheme }, 'Import theme file…'),
+    editing ? null : h('button', { onclick: () => void startThemeEdit() }, s.theme ? 'Edit…' : 'Make a theme…'),
+    s.theme && !editing ? h('button', { onclick: () => void exportTheme() }, 'Export theme file…') : null,
+    s.theme && !editing ? h('button', { onclick: () => ((ui.themeNote = null), void call('clearTheme')) }, 'Remove') : null
+  );
 
   return h(
     'div',
@@ -106,14 +136,18 @@ export function settingsView(): HTMLElement {
       h(
         'div',
         { class: 'section' },
-        h('h3', null, 'Report branding'),
+        h('h3', null, 'Theme'),
         h(
           'div',
           { class: 'panel', style: 'display:grid;gap:12px' },
-          h('div', { class: 'row' }, h('span', { class: 'grow' }, s.theme ? h('span', null, 'Theme ', h('b', null, s.theme.name)) : h('span', { class: 'muted' }, 'No theme: the app and reports use the plain camera-dit style.')), h('button', { onclick: importTheme }, 'Import theme file…'), s.theme ? h('button', { onclick: () => void call('clearTheme') }, 'Remove') : null),
-          h('div', { class: 'small muted' }, 'Use the theme file the Rack Control Surface app exports. The app takes its colours and logo, following the system\'s light or dark setting where the theme has both. Reports use its light colours, logo and title.'),
-          h('div', { class: 'report-preview', style: `border-bottom:3px solid ${b.colors.accent}` }, b.logo ? h('img', { src: b.logo, alt: '' }) : null, h('div', null, h('div', { class: 't' }, b.title || 'Transfer report'), h('div', { style: `color:${b.colors.muted}` }, 'Show · Deck 2'))),
-          h('div', { class: 'swatches' }, SWATCHES.map((k) => h('div', { class: 'swatch', title: `${k} ${b.colors[k]}`, style: `background:${b.colors[k]}` })))
+          themeRow,
+          ui.themeError ? h('div', { class: 'error-line' }, ui.themeError) : null,
+          ui.themeNote ? h('div', { class: 'small muted' }, ui.themeNote) : null,
+          editing
+            ? themeEditor()
+            : h('div', { class: 'small muted' }, 'Import the theme file the Rack Control Surface app exports, or make one here. The app takes its colours and logo, following the system light or dark setting where the theme has both. Reports use its light colours, logo and title. Export saves it as a file the Rack Control Surface app can load too.'),
+          reportPreview(),
+          editing ? null : h('div', { class: 'swatches' }, SWATCHES.map((k) => h('div', { class: 'swatch', title: `${k} ${b.colors[k]}`, style: `background:${b.colors[k]}` })))
         )
       ),
       h(

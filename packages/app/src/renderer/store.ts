@@ -1,6 +1,6 @@
 // The window's state: what the app last reported, plus what the operator is doing on screen (selection, forms).
 
-import type { AppState, BrowseEntry, CoreApi, DitBridge, ItemProgress, PlanView, PresetInput } from '../shared/api.js';
+import type { AppState, BrowseEntry, CoreApi, DitBridge, ItemProgress, PlanView, PresetInput, ThemeEditView, ThemePreview } from '../shared/api.js';
 
 declare global {
   interface Window {
@@ -35,7 +35,12 @@ export const ui = {
   editor: null as EditorState | null,
   settingsDraft: {} as Record<string, string>,
   settingsError: null as string | null,
-  settingsSaved: false
+  settingsSaved: false,
+  /** The theme being edited in Settings, and how it looks so far. The window shows the preview until it's saved. */
+  themeEdit: null as ThemeEditView | null,
+  themePreview: null as ThemePreview | null,
+  themeError: null as string | null,
+  themeNote: null as string | null
 };
 
 export let state: AppState | null = null;
