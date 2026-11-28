@@ -30,6 +30,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      # On the self-hosted PC, "shell: bash" would find WSL's bash in System32 first; Git's bash is the one wanted.
+      - if: runner.os == 'Windows' && runner.environment == 'self-hosted'
+        run: Add-Content -Path $env:GITHUB_PATH -Value (Join-Path $env:ProgramFiles 'Git/bin')
       - run: npm ci
       - name: Fetch ffmpeg
         shell: bash

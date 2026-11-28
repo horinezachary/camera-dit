@@ -20,6 +20,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      # On the self-hosted PC, "shell: bash" would find WSL's bash in System32 first; Git's bash is the one wanted.
+      - if: runner.os == 'Windows' && runner.environment == 'self-hosted'
+        run: Add-Content -Path $env:GITHUB_PATH -Value (Join-Path $env:ProgramFiles 'Git/bin')
       # The scanner and splitter call ffmpeg and ffprobe; tests make small ProRes and H.264 clips with them.
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
