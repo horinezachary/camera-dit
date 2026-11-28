@@ -10,7 +10,9 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    # Windows runs on Zac's own PC (the self-hosted runner labelled camera-dit) for pushes to main only. Pull
+    # requests, which can come from anyone's fork, always use GitHub's machines so outside code never reaches it.
+    runs-on: ${{ matrix.os == 'windows-latest' && github.event_name == 'push' && fromJSON('["self-hosted","windows","camera-dit"]') || matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -18,13 +20,25 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      # On the self-hosted PC, "shell: bash" would find WSL's bash in System32 first; Git's bash is the one wanted.
+      - if: runner.os == 'Windows' && runner.environment == 'self-hosted'
+        run: Add-Content -Path $env:GITHUB_PATH -Value (Join-Path $env:ProgramFiles 'Git/bin')
       # The scanner and splitter call ffmpeg and ffprobe; tests make small ProRes and H.264 clips with them.
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - if: runner.os == 'macOS'
         run: brew install ffmpeg
-      - if: runner.os == 'Windows'
+      - if: runner.os == 'Windows' && runner.environment == 'github-hosted'
         run: choco install ffmpeg -y --no-progress
+      # The self-hosted runner has no package manager, so it fetches the same static build the installer bundles
+      # and points the tests at it.
+      - if: runner.os == 'Windows' && runner.environment == 'self-hosted'
+        shell: bash
+        working-directory: packages/app
+        run: |
+          node scripts/fetch-ffmpeg.mjs win x64
+          echo "DIT_FFMPEG=$(cygpath -w "$PWD/vendor/win-x64/ffmpeg.exe")" >> "$GITHUB_ENV"
+          echo "DIT_FFPROBE=$(cygpath -w "$PWD/vendor/win-x64/ffprobe.exe")" >> "$GITHUB_ENV"
       # Tests never open a window, so the Electron binary download is skipped.
       - run: npm ci
         env:

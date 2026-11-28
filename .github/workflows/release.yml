@@ -17,7 +17,9 @@ jobs:
           - os: macos-latest
             target: --mac
             ffmpeg: "mac arm64,mac x64"
-          - os: windows-latest
+          # Zac's own PC (the self-hosted runner labelled camera-dit). This workflow only runs from a tag or by hand,
+          # never from a pull request, so code from forks can't reach it.
+          - os: [self-hosted, windows, camera-dit]
             target: --win
             ffmpeg: "win x64"
     runs-on: ${{ matrix.os }}
@@ -28,6 +30,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      # On the self-hosted PC, "shell: bash" would find WSL's bash in System32 first; Git's bash is the one wanted.
+      - if: runner.os == 'Windows' && runner.environment == 'self-hosted'
+        run: Add-Content -Path $env:GITHUB_PATH -Value (Join-Path $env:ProgramFiles 'Git/bin')
       - run: npm ci
       - name: Fetch ffmpeg
         shell: bash

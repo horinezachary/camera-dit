@@ -116,8 +116,8 @@ node scripts/fetch-ffmpeg.mjs mac arm64   # or: mac x64, win x64; no arguments m
 npm run dist -- --mac                     # or --win; installers land in packages/app/release
 ```
 
-The **release** workflow does the same on GitHub's Mac and Windows machines when run from the Actions tab or when a
-`v*` tag is pushed, and keeps the DMG, zip and setup `.exe` as downloads. Each platform is signed once its settings
+The **release** workflow does the same, on GitHub's Mac machines and on Zac's own Windows PC (a self-hosted runner
+labelled `camera-dit`), when run from the Actions tab or when a `v*` tag is pushed, and keeps the DMG, zip and setup `.exe` as downloads. Each platform is signed once its settings
 are in the repository (**Settings → Secrets and variables → Actions**) and builds unsigned until then: an unsigned
 Mac build opens with right-click, **Open**, and an unsigned Windows installer shows a SmartScreen warning first.
 
