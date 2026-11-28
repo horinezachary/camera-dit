@@ -41,7 +41,7 @@ export function settingsView(): HTMLElement {
         operator: d.operator,
         clients: {
           box: { clientId: d.boxId, secret: d.boxSecret, redirectPort: d.boxPort ? Number(d.boxPort) : undefined },
-          gdrive: { clientId: d.gId, secret: d.gSecret },
+          gdrive: { clientId: d.gId, secret: d.gSecret, apiKey: d.gKey },
           onedrive: { clientId: d.msId, tenant: d.msTenant }
         }
       });
@@ -175,6 +175,8 @@ export function settingsView(): HTMLElement {
           field('gId', s.clients.gdrive.clientId, s.clients.builtIn.gdrive ? { placeholder: 'Built in' } : {}),
           h('label', null, 'Google client secret'),
           field('gSecret', '', { type: 'password', placeholder: s.clients.gdrive.hasSecret ? 'Saved' : '' }),
+          h('label', null, 'Google API key'),
+          field('gKey', s.clients.gdrive.apiKey, s.clients.builtIn.gdriveApiKey ? { placeholder: 'Built in' } : { placeholder: "For Google's folder picker" }),
           h('label', null, 'Microsoft client ID'),
           field('msId', s.clients.onedrive.clientId, s.clients.builtIn.onedrive ? { placeholder: 'Built in' } : {}),
           h('label', null, 'Microsoft tenant'),

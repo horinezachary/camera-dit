@@ -162,7 +162,7 @@ function builtInClients() {
   const v = (s: string | undefined) => (s ?? '').trim();
   return {
     box: { clientId: v(process.env.DIT_BOX_CLIENT_ID), secret: v(process.env.DIT_BOX_CLIENT_SECRET) },
-    gdrive: { clientId: v(process.env.DIT_GOOGLE_CLIENT_ID), secret: v(process.env.DIT_GOOGLE_CLIENT_SECRET) },
+    gdrive: { clientId: v(process.env.DIT_GOOGLE_CLIENT_ID), secret: v(process.env.DIT_GOOGLE_CLIENT_SECRET), apiKey: v(process.env.DIT_GOOGLE_API_KEY) },
     onedrive: { clientId: v(process.env.DIT_MICROSOFT_CLIENT_ID), tenant: v(process.env.DIT_MICROSOFT_TENANT) || undefined }
   };
 }

@@ -1,4 +1,7 @@
 // Google Shared Drives. Files go into a folder on a shared drive the signed-in Google account is a member of.
+// The app asks only for Google's drive.file scope, so it can reach just the folder the operator chose in Google's own
+// folder picker and the folders and files it makes there. It never sees anything else in the account. That keeps the
+// sign-in out of Google's restricted-scope review, at the cost of not seeing files other people put in that folder.
 // Uploads use Drive's resumable protocol: one session per file, sent in order in chunks that are whole multiples of
 // 256 KiB. After any failure the session is asked how much it holds and the upload carries on from there, so a
 // dropped connection costs at most one chunk. The session address is checkpointed, so a restart carries on too (a
@@ -27,6 +30,16 @@ const FOLDER = 'application/vnd.google-apps.folder';
 /** Files below this go in a single request. */
 const SMALL_MAX = 5 * 1024 * 1024;
 const FILE_FIELDS = 'id,name,size,md5Checksum,sha256Checksum';
+/** Drive's non-sensitive scope: files this app made or the operator picked for it. */
+export const GDRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+
+/**
+ * The Cloud project number in a Google OAuth client ID ("123456789012-abc.apps.googleusercontent.com"). Google's
+ * picker needs it as the app ID, so a picked folder is granted to this app and not only shown.
+ */
+export function googleProjectNumber(clientId: string): string | null {
+  return /^(\d+)-/.exec(clientId.trim())?.[1] ?? null;
+}
 
 export function googleOAuth(clientId: string, clientSecret?: string): OAuthProvider {
   return {
@@ -35,8 +48,8 @@ export function googleOAuth(clientId: string, clientSecret?: string): OAuthProvi
     tokenUrl: 'https://oauth2.googleapis.com/token',
     clientId,
     clientSecret,
-    // The full Drive scope: the narrower drive.file scope cannot see a client's existing folders on a shared drive.
-    scopes: ['https://www.googleapis.com/auth/drive'],
+    // Only the folder picked in Google's picker and what the app makes in it (see the note at the top).
+    scopes: [GDRIVE_SCOPE],
     // Without these Google gives no refresh token, and the operator would have to sign in every hour.
     extraParams: { access_type: 'offline', prompt: 'consent' },
     pkce: true
@@ -64,9 +77,13 @@ export interface DriveFile {
   sha256Checksum?: string;
 }
 
-export interface SharedDrive {
+export interface PickedFolder {
   id: string;
   name: string;
+  /** Set when the folder is on a shared drive. */
+  driveId?: string;
+  mimeType?: string;
+  capabilities?: { canAddChildren?: boolean };
 }
 
 interface Checkpoint {
@@ -130,23 +147,9 @@ export class GoogleDriveClient {
     return json(await this.fetch(this.url('/about', { fields: 'user(displayName,emailAddress)' })), 'Reading the Google account');
   }
 
-  /** The shared drives this account is a member of, for the destination picker. */
-  async drives(): Promise<SharedDrive[]> {
-    const out: SharedDrive[] = [];
-    let token: string | undefined;
-    do {
-      const page: { drives: SharedDrive[]; nextPageToken?: string } = await json(
-        await this.fetch(this.url('/drives', { pageSize: '100', fields: 'nextPageToken,drives(id,name)', ...(token ? { pageToken: token } : {}) })),
-        'Listing shared drives'
-      );
-      out.push(...page.drives);
-      token = page.nextPageToken;
-    } while (token);
-    return out;
-  }
-
-  async drive(id: string): Promise<{ id: string; name: string; capabilities?: { canAddChildren?: boolean } }> {
-    return json(await this.fetch(this.url(`/drives/${id}`, { fields: 'id,name,capabilities(canAddChildren)' })), 'Opening the shared drive');
+  /** A folder the operator chose in Google's picker: its name, its shared drive and whether files can go in. */
+  async folder(id: string, signal?: AbortSignal): Promise<PickedFolder> {
+    return json(await this.fetch(this.url(`/files/${id}`, { fields: 'id,name,driveId,mimeType,capabilities(canAddChildren)' }), { signal }), 'Opening the Google Drive folder');
   }
 
   async file(id: string, fields = FILE_FIELDS, signal?: AbortSignal): Promise<DriveFile & { capabilities?: { canAddChildren?: boolean } }> {
@@ -290,8 +293,11 @@ export class GoogleDriveDestination implements DestinationDriver {
 
   async prepare(): Promise<void> {
     const name = this.preset.config.folderName ?? this.rootId;
-    const f = await (this.rootId === this.driveId ? this.client.drive(this.driveId) : this.client.file(this.rootId, 'id,name,capabilities(canAddChildren)')).catch((err: unknown) => {
-      if (err instanceof HttpError && err.status === 404) throw new Error(`Can't open "${name}" on Google Drive. Check this account is still a member of the shared drive.`);
+    const f = await this.client.folder(this.rootId).catch((err: unknown) => {
+      // drive.file only reaches folders chosen in Google's picker, so a destination set up before the app used it
+      // (or one whose access was removed) answers 404 until the folder is chosen again.
+      if (err instanceof HttpError && (err.status === 404 || err.status === 403))
+        throw new Error(`Can't open "${name}" on Google Drive. Edit this destination and choose the folder again, and check this account is still a member of the shared drive.`);
       throw err;
     });
     if (f.capabilities && f.capabilities.canAddChildren === false) throw new Error(`This Google account can't add files to "${f.name}". Ask for Contributor access or higher.`);
