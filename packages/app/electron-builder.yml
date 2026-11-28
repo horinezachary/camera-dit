@@ -1,5 +1,5 @@
-# Installers: a DMG and zip for each Mac architecture, and an NSIS installer for Windows. Run `npm run dist` after
-# `node scripts/fetch-ffmpeg.mjs` for the target; the release workflow does both.
+# Installers: a DMG and zip for each Mac architecture (updates use the zip), and an NSIS installer for Windows.
+# Run `npm run dist` after `node scripts/fetch-ffmpeg.mjs` for the target; the release workflow does both.
 appId: com.horinetech.camera-dit
 productName: camera-dit
 directories:
@@ -30,10 +30,19 @@ win:
     - target: nsis
       arch: [x64]
 nsis:
+  # No spaces: GitHub renames uploaded files with spaces, and the update feed must name the file exactly.
+  artifactName: ${productName}-Setup-${version}.${ext}
   oneClick: false
   allowToChangeInstallationDirectory: true
 linux:
   icon: icons/png
   executableName: camera-dit
   target: [dir]
-publish: null
+# Updates: installed copies read new versions from this repo's GitHub Releases. Building writes latest.yml
+# (Windows) and latest-mac.yml (both Mac zips) next to the installers; the release workflow attaches them to the
+# release. electron-builder itself never publishes (`--publish never`), the workflow does once every build is in.
+publish:
+  provider: github
+  owner: horinezachary
+  repo: camera-dit
+  releaseType: release

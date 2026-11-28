@@ -1,9 +1,10 @@
-// Settings: who is operating, where staging copies go, the report theme, and the sign-in apps for each service.
+// Settings: who is operating, where staging copies go, the theme, updates, and the sign-in apps for each service.
 
 import type { ThemeKey } from '@dit/engine';
 import { h } from './dom.js';
 import { call, message, rerender, state, ui } from './store.js';
 import { reportPreview, startThemeEdit, themeEditor } from './theme-editor.js';
+import { updatesSection } from './updates.js';
 
 const SWATCHES: ThemeKey[] = ['accent', 'text', 'muted', 'border', 'bg', 'ok', 'warn', 'error'];
 
@@ -150,6 +151,7 @@ export function settingsView(): HTMLElement {
           editing ? null : h('div', { class: 'swatches' }, SWATCHES.map((k) => h('div', { class: 'swatch', title: `${k} ${b.colors[k]}`, style: `background:${b.colors[k]}` })))
         )
       ),
+      updatesSection(),
       h(
         'div',
         { class: 'section' },

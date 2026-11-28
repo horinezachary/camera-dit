@@ -84,6 +84,7 @@ import type {
   ThemePreview
 } from '../shared/api.js';
 import { browserSignIn } from './loopback.js';
+import { UpdateManager, type UpdateDriver } from './updates.js';
 
 interface StoredSettings {
   operator: string;
@@ -122,6 +123,10 @@ export interface CoreOptions {
   fetchFn?: typeof fetch;
   /** How long a good-news notice stays up. */
   infoNoticeMs?: number;
+  /** Checks GitHub Releases for new versions and installs them. Without one, updates are off. */
+  updates?: UpdateDriver;
+  /** Test hook: when to look for updates on their own. */
+  updateTiming?: { firstCheckMs?: number; intervalMs?: number };
 }
 
 interface DriveEntry {
@@ -154,6 +159,7 @@ export class AppCore extends EventEmitter implements CoreApi {
   private noticeSeq = 1;
   private stateTimer: NodeJS.Timeout | null = null;
   private progressTimer: NodeJS.Timeout | null = null;
+  private readonly updates: UpdateManager;
 
   constructor(private readonly opts: CoreOptions) {
     super();
@@ -169,6 +175,12 @@ export class AppCore extends EventEmitter implements CoreApi {
     };
     this.runner = new TransferRunner(this.store, this.runnerOpts);
     this.watcher = new VolumeWatcher(opts.volumes ?? defaultVolumeProvider());
+    this.updates = new UpdateManager(opts.updates ?? null, {
+      busy: () => this.store.list().some((j) => j.status === 'running' || j.status === 'queued'),
+      changed: () => this.changed(),
+      notice: (level, message) => this.notice(level, message),
+      ...opts.updateTiming
+    });
   }
 
   async init(): Promise<void> {
@@ -180,7 +192,10 @@ export class AppCore extends EventEmitter implements CoreApi {
     for (const j of this.store.list()) if (j.items.every((it) => it.sourceHashes)) this.released.add(j.id);
 
     this.runner.on('progress', (p: TransferProgress) => this.onProgress(p));
-    this.runner.on('job', () => this.changed());
+    this.runner.on('job', () => {
+      this.changed();
+      this.updates.jobsChanged();
+    });
     this.runner.on('released', (j: Job) => {
       this.released.add(j.id);
       this.notice('info', `${this.jobName(j)}: the drive has been read in full and can be removed.`);
@@ -203,9 +218,11 @@ export class AppCore extends EventEmitter implements CoreApi {
     for (const f of this.settings.manualFolders) {
       await describeFolder(f, basename(f), null, true).then((v) => this.addDrive(v)).catch(() => {});
     }
+    this.updates.start();
   }
 
   async close(): Promise<void> {
+    this.updates.stop();
     this.watcher.stop();
     for (const d of this.drives.values()) d.abort.abort();
     await this.runner.stop();
@@ -250,7 +267,8 @@ export class AppCore extends EventEmitter implements CoreApi {
         branding: reportBranding(this.settings.theme),
         clients: this.clientView()
       },
-      notices: this.notices
+      notices: this.notices,
+      update: this.updates.view()
     };
   }
 
@@ -323,6 +341,16 @@ export class AppCore extends EventEmitter implements CoreApi {
   async dismissNotice(id: number): Promise<void> {
     this.notices = this.notices.filter((n) => n.id !== id);
     this.changed();
+  }
+
+  // ---- updates ----
+
+  async checkForUpdates(): Promise<void> {
+    await this.updates.check(true);
+  }
+
+  async installUpdate(): Promise<void> {
+    await this.updates.install();
   }
 
   // ---- drives ----
