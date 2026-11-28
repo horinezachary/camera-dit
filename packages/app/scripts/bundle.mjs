@@ -21,6 +21,8 @@ await build({
   target: 'node22',
   external: ['electron'],
   define,
+  // electron-updater is CommonJS and requires Node's built-ins; an ES module bundle has no require of its own.
+  banner: { js: "import { createRequire as __dit_createRequire } from 'node:module'; const require = __dit_createRequire(import.meta.url);" },
   sourcemap: false,
   logLevel: 'info'
 });

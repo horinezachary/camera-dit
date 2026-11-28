@@ -13,6 +13,7 @@ project's design doc, "Show Record Transfer Tool: Design".
 | `npx vitest run packages/engine/test/hash.test.ts` | One file (run `npm run build` first if sources changed) |
 | `npm start` | Builds and opens the desktop app. `DIT_DATA_DIR=/some/folder npm start` keeps settings and jobs apart from your real ones |
 | `npm run dist -w @dit/app -- --mac` | Builds installers into `packages/app/release` (`--win` for Windows). Run `node scripts/fetch-ffmpeg.mjs` in `packages/app` first so ffmpeg is bundled |
+| `git tag v0.2.0 && git push origin v0.2.0` | Releases a version: the release workflow publishes installers and the update feed to GitHub Releases |
 
 Tests that touch media need `ffmpeg` and `ffprobe` on the PATH.
 
@@ -32,6 +33,8 @@ Tests that touch media need `ffmpeg` and `ffprobe` on the PATH.
 - Sign-in tokens live in the OS keychain, never in job files, logs or reports. In the app they are encrypted with
   Electron's safeStorage (its key is in the macOS Keychain or Windows DPAPI) before they touch disk.
 - The window gets no Node access: it calls the core through the fixed list in `src/shared/api.ts`.
+- Updates never interrupt a transfer: a new version downloads only when no transfer is running or queued, and the
+  app restarts into it only when asked (not while a transfer runs) or on quit.
 
 ## Conventions
 

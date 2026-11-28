@@ -121,6 +121,25 @@ The **release** workflow does the same on GitHub's Mac and Windows machines when
 are in the repository (**Settings → Secrets and variables → Actions**) and builds unsigned until then: an unsigned
 Mac build opens with right-click, **Open**, and an unsigned Windows installer shows a SmartScreen warning first.
 
+### Releases and updates
+
+To release a version, push a tag: `git tag v0.2.0 && git push origin v0.2.0`. The tag is the version, so
+`package.json` isn't changed. The release workflow builds both platforms, then publishes one GitHub Release with the
+installers and the update files (`latest.yml`, `latest-mac.yml` and the `.blockmap`s). A tag with a hyphen, such as
+`v0.3.0-beta.1`, is published as a pre-release, and installed copies skip it.
+
+Installed copies check that repository's releases a few seconds after they start and every six hours after that.
+**Settings → Updates** shows the version and has **Check now**. A transfer always comes first:
+
+- **Windows**: a new version downloads once no transfer is running or waiting. It installs when the app quits, or
+  straight away with **Restart to update**. That button waits while a transfer runs. Installing stops transfers at a
+  checkpoint, the same as quitting, and they carry on in the new version. This works for unsigned builds too. Once
+  Azure signing is on, an update must carry the same signature or it won't install.
+- **macOS**: macOS only lets an app replace itself with a copy signed by the same Developer ID, so self-updating starts
+  once Mac signing is set up (below). Until then the app checks as usual, then says a new version is out and links to
+  its release page, where the operator downloads the DMG and drags it over the old copy.
+- Copies run from source (`npm start`) never check.
+
 ### Built-in sign-in apps
 
 Add any of these repository secrets and the release build carries that service's sign-in app, so operators can sign

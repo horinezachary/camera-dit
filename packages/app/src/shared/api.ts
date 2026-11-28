@@ -103,6 +103,24 @@ export interface Notice {
   message: string;
 }
 
+/** Updates from GitHub Releases, as the window shows them. */
+export interface UpdateView {
+  /** This copy's version. */
+  current: string;
+  /** auto: downloads and installs; notify: only says a version is out (an unsigned Mac copy); off: never checks. */
+  mode: 'auto' | 'notify' | 'off';
+  /** waiting: a new version is out and downloads once no transfer is running. ready: restart to use it. */
+  status: 'off' | 'idle' | 'checking' | 'latest' | 'available' | 'waiting' | 'downloading' | 'ready' | 'error';
+  /** The newer version, once one is found. */
+  version: string | null;
+  percent: number | null;
+  /** Why updates are off or only shown, or what went wrong. */
+  message: string | null;
+  /** The new version's release page. */
+  url: string | null;
+  checkedAt: string | null;
+}
+
 export interface AppState {
   drives: DriveView[];
   presets: PresetView[];
@@ -110,6 +128,7 @@ export interface AppState {
   jobs: JobView[];
   settings: SettingsView;
   notices: Notice[];
+  update: UpdateView;
 }
 
 export interface PlanRequest {
@@ -185,6 +204,8 @@ export interface CoreApi {
   saveTheme(draft: ThemeDraft): Promise<void>;
   saveSettings(s: SettingsInput): Promise<void>;
   dismissNotice(id: number): Promise<void>;
+  checkForUpdates(): Promise<void>;
+  installUpdate(): Promise<void>;
 }
 
 export const CORE_METHODS: (keyof CoreApi)[] = [
@@ -212,7 +233,9 @@ export const CORE_METHODS: (keyof CoreApi)[] = [
   'previewTheme',
   'saveTheme',
   'saveSettings',
-  'dismissNotice'
+  'dismissNotice',
+  'checkForUpdates',
+  'installUpdate'
 ];
 
 /** What the preload script puts on window.dit. */
