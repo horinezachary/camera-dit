@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "types": ["node"]
+  },
+  "include": ["src/core", "src/shared", "src/main.ts", "src/preload.cts"],
+  "references": [{ "path": "../engine" }]
+}

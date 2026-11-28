@@ -30,3 +30,28 @@ Sign in with a work or school Microsoft account, then pick your OneDrive or a Sh
 folder. Large files go up in fragments of about 50 MiB, in order; after a dropped connection or a restart the upload
 asks Microsoft which part it still needs and carries on. Each file is checked against the QuickXorHash Microsoft
 stores for it. OneDrive and SharePoint take files up to 250 GB, so anything bigger is split into playable parts.
+
+## Running the app
+
+`npm install`, then `npm start`. Drives in sleds appear on their own; **Add a folder…** covers card readers and
+network shares. Pick recordings, tick destinations, **Review**, then **Start transfer**. The Queue shows each file's
+read and each destination's upload, and says when a drive can come out (as soon as it has been read and hashed, before
+uploads finish). Destinations and the report theme are set up on their own pages; settings, jobs and thumbnails are
+kept in the app's data folder.
+
+## Sign-in apps
+
+Each cloud service signs in through an app your organisation registers once. A release build can carry these apps
+built in (see "Building installers"), so operators never type them; any client ID entered in **Settings** replaces
+the built-in one for that service. When running from source, the same `DIT_*` environment variables supply them.
+
+- **Box**: a Custom App with *User Authentication (OAuth 2.0)*. Redirect URI `http://127.0.0.1:53682/callback`
+  (change the port in Settings if it clashes). Scopes: read and write all files and folders. Copy the client ID and
+  secret.
+- **Google**: an OAuth client of type *Desktop app* in Google Cloud, with the Drive API enabled and the
+  `https://www.googleapis.com/auth/drive` scope on the consent screen. Copy the client ID and secret.
+- **Microsoft**: an app registration in Entra ID, platform *Mobile and desktop applications* with redirect URI
+  `http://127.0.0.1/callback` (Microsoft ignores the port for it), and *Allow public client flows* on. Delegated permissions: `Files.ReadWrite.All`,
+  `Sites.ReadWrite.All`, `User.Read`, `offline_access`. Copy the client (application) ID and the tenant.
+
+Client secrets and every sign-in are kept encrypted with a key held by the system keychain.

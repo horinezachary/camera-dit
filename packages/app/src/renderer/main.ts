@@ -1,0 +1,60 @@
+// The window: a top bar with the four pages, and notices in the corner.
+
+import { destinationsView } from './destinations.js';
+import { h, swap } from './dom.js';
+import { drivesView } from './drives.js';
+import { queueView } from './queue.js';
+import { settingsView } from './settings.js';
+import { call, onRender, setProgress, setState, state, ui, type Tab } from './store.js';
+
+const TABS: { tab: Tab; name: string }[] = [
+  { tab: 'drives', name: 'Drives' },
+  { tab: 'queue', name: 'Queue' },
+  { tab: 'destinations', name: 'Destinations' },
+  { tab: 'settings', name: 'Settings' }
+];
+
+const root = document.getElementById('app')!;
+
+function render(): void {
+  if (!state) return;
+  const active = state.jobs.filter((j) => j.status === 'running' || j.status === 'queued' || j.status === 'paused').length;
+  const top = h(
+    'header',
+    { class: 'topbar' },
+    h('span', { class: 'brand' }, 'camera-dit'),
+    h(
+      'nav',
+      { class: 'tabs' },
+      TABS.map((t) =>
+        h(
+          'button',
+          {
+            class: ui.tab === t.tab ? 'on' : '',
+            onclick: () => {
+              ui.tab = t.tab;
+              ui.pageError = null;
+              render();
+            }
+          },
+          t.name,
+          t.tab === 'queue' && active ? h('span', { class: 'count' }, active) : null
+        )
+      )
+    )
+  );
+  const view = ui.tab === 'drives' ? drivesView() : ui.tab === 'queue' ? queueView() : ui.tab === 'destinations' ? destinationsView() : settingsView();
+  const notices = h(
+    'div',
+    { class: 'notices' },
+    state.notices.slice(-4).map((n) => h('div', { class: `notice ${n.level}` }, h('div', { class: 'grow' }, n.message), h('button', { title: 'Dismiss', onclick: () => void call('dismissNotice', n.id) }, '✕')))
+  );
+  const frag = document.createDocumentFragment();
+  frag.append(top, h('div', { class: 'view' }, view), notices);
+  swap(root, frag);
+}
+
+onRender(render);
+window.dit.onState(setState);
+window.dit.onProgress(setProgress);
+void call('getState').then(setState);
