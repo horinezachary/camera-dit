@@ -20,3 +20,4 @@ export * from './naming.js';
 export * from './manifest.js';
 export * from './transfer.js';
 export * from './plan.js';
+export * from './split.js';
