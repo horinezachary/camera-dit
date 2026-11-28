@@ -24,7 +24,7 @@
 <main class="wrap">
   <article class="doc releases">
     <h1>Releases</h1>
-    <p class="meta">Installers for macOS and Windows. The app checks for new versions itself and offers to install them when no transfer is running.</p>
+    <p class="meta">Installers for macOS and Windows. Not sure which Mac you have? Open the Apple menu, choose About This Mac, and look for Chip (Apple silicon) or Processor (Intel). The app checks for new versions itself and offers to install them when no transfer is running.</p>
 
     <div id="latest" class="latest" hidden></div>
     <div id="list"></div>
@@ -63,8 +63,9 @@
 
   // Only the installers people need; the .zip, .blockmap and .yml files are for the app's own updater.
   var KINDS = [
-    { test: /-arm64\.dmg$/, label: 'macOS, Apple silicon', note: 'M1 and later' },
-    { test: /^(?!.*-arm64).*\.dmg$/, label: 'macOS, Intel', note: '' },
+    // Matches the old names (arm64 / no arch) and clearer ones (apple-silicon, intel, x64), whichever a build uses.
+    { test: /(arm64|aarch64|apple[-_ ]?silicon).*\.dmg$/i, label: 'Mac with Apple silicon', note: 'M1, M2, M3 and later' },
+    { test: /^(?!.*(arm64|aarch64|apple[-_ ]?silicon)).*\.dmg$/i, label: 'Mac with Intel', note: 'Intel processor' },
     { test: /setup.*\.exe$/i, label: 'Windows', note: '64-bit installer' }
   ];
 
