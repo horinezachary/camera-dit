@@ -202,6 +202,15 @@ describe('AppCore', () => {
   });
 });
 
+/** A port nothing is listening on right now. */
+async function freePort(): Promise<number> {
+  const s = createServer();
+  await new Promise<void>((r) => s.listen(0, '127.0.0.1', () => r()));
+  const { port } = s.address() as AddressInfo;
+  await new Promise((r) => s.close(r));
+  return port;
+}
+
 describe('built-in sign-in apps', () => {
   /** Signs in to Box through a stand-in token server and returns the client ID and secret the app sent. */
   async function signInSends(c: AppCore): Promise<{ clientId: string | null; secret: string | null }> {
@@ -221,6 +230,8 @@ describe('built-in sign-in apps', () => {
       back.searchParams.set('state', u.searchParams.get('state')!);
       setTimeout(() => void fetch(back).catch(() => {}), 0);
     };
+    // Box listens on a fixed port; a free one keeps the test off ports a machine has reserved or is using.
+    await c.saveSettings({ clients: { box: { redirectPort: await freePort() } } });
     await c.signIn('box').catch(() => {});
     server.close();
     return { clientId, secret: new URLSearchParams(body).get('client_secret') };

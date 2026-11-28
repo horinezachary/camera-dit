@@ -798,7 +798,8 @@ export class AppCore extends EventEmitter implements CoreApi {
       stagingDir: join(this.opts.dataDir, 'staging'),
       sourceCheck: false,
       theme: null,
-      clients: { box: { clientId: '', redirectPort: 53682 }, gdrive: { clientId: '' }, onedrive: { clientId: '', tenant: 'organizations' } },
+      // Below 49152, where Windows, Hyper-V, WSL and Docker reserve blocks of ports that can't be listened on.
+      clients: { box: { clientId: '', redirectPort: 8723 }, gdrive: { clientId: '' }, onedrive: { clientId: '', tenant: 'organizations' } },
       presets: [],
       accounts: [],
       manualFolders: []

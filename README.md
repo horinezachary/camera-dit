@@ -85,7 +85,7 @@ Each cloud service signs in through an app your organisation registers once. A r
 built in (see "Building installers"), so operators never type them; any client ID entered in **Settings** replaces
 the built-in one for that service. When running from source, the same `DIT_*` environment variables supply them.
 
-- **Box**: a Custom App with *User Authentication (OAuth 2.0)*. Redirect URI `http://127.0.0.1:53682/callback`
+- **Box**: a Custom App with *User Authentication (OAuth 2.0)*. Redirect URI `http://127.0.0.1:8723/callback`
   (change the port in Settings if it clashes). Scopes: read and write all files and folders. Copy the client ID and
   secret.
 - **Google**: an OAuth client of type *Desktop app* in Google Cloud, with the Drive API and the Google Picker API

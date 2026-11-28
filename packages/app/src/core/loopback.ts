@@ -53,7 +53,9 @@ export async function browserSignIn(provider: OAuthProvider, open: (url: string)
       });
       server.on('error', (err: NodeJS.ErrnoException) => {
         clearTimeout(timer);
-        reject(err.code === 'EADDRINUSE' ? new Error(`Port ${opts.port} is in use, so ${provider.name} sign-in can't listen for its reply. Close the other app using it.`) : err);
+        // Windows refuses ports it has reserved (for Hyper-V, WSL or Docker) with EACCES rather than EADDRINUSE.
+        const why = err.code === 'EADDRINUSE' ? 'is in use' : err.code === 'EACCES' ? 'is reserved by this computer' : null;
+        reject(why ? new Error(`Port ${opts.port} ${why}, so ${provider.name} sign-in can't listen for its reply. Choose another port in Settings, and add it to the ${provider.name} app's redirect URIs.`) : err);
       });
       server.listen(opts.port ?? 0, '127.0.0.1', () => {
         redirectUri = `http://127.0.0.1:${(server!.address() as AddressInfo).port}${path}`;
