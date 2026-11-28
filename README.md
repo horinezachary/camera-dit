@@ -149,6 +149,7 @@ in without filling in Settings. Leave a service out and the app asks for its det
 | --- | --- |
 | `DIT_BOX_CLIENT_ID`, `DIT_BOX_CLIENT_SECRET` | The Box app's client ID and secret (both needed) |
 | `DIT_GOOGLE_CLIENT_ID`, `DIT_GOOGLE_CLIENT_SECRET` | The Google *Desktop app* client's ID and secret (both needed) |
+| `DIT_GOOGLE_API_KEY` | The Google browser API key for the folder picker (restricted to the Picker API and the site) |
 | `DIT_MICROSOFT_CLIENT_ID` | The Entra app's client (application) ID |
 | `DIT_MICROSOFT_TENANT` | Optional: your tenant, to allow only your organisation's accounts. Default `organizations` |
 
