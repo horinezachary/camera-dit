@@ -49,7 +49,8 @@ export function destinationsView(): HTMLElement {
           h(
             'div',
             { class: 'row' },
-            (['box', 'gdrive', 'onedrive'] as CloudKind[]).map((k) => h('button', { onclick: () => void signIn(k) }, `Sign in to ${SERVICE[k]}`))
+            (['box', 'gdrive', 'onedrive'] as CloudKind[]).map((k) => h('button', { onclick: () => void signIn(k) }, `Sign in to ${SERVICE[k]}`)),
+            h('button', { title: 'Outlook.com or a personal OneDrive', onclick: () => void signIn('onedrive', true) }, 'Personal Microsoft account')
           )
         )
       )
@@ -57,13 +58,17 @@ export function destinationsView(): HTMLElement {
   );
 }
 
-function accountRow(a: AccountView): HTMLElement {
-  return h('div', { class: 'row' }, h('span', { class: 'kind-icon' }, kindInfo(a.kind).icon), h('span', { class: 'grow' }, a.label, h('span', { class: 'muted' }, ` · ${SERVICE[a.kind]}`)), h('button', { onclick: () => void call('signOut', a.key) }, 'Sign out'));
+function accountLabel(a: AccountView): string {
+  return a.personal ? `${a.label} (personal)` : a.label;
 }
 
-async function signIn(kind: CloudKind): Promise<AccountView | null> {
+function accountRow(a: AccountView): HTMLElement {
+  return h('div', { class: 'row' }, h('span', { class: 'kind-icon' }, kindInfo(a.kind).icon), h('span', { class: 'grow' }, accountLabel(a), h('span', { class: 'muted' }, ` · ${SERVICE[a.kind]}`)), h('button', { onclick: () => void call('signOut', a.key) }, 'Sign out'));
+}
+
+async function signIn(kind: CloudKind, personal = false): Promise<AccountView | null> {
   try {
-    return await call('signIn', kind);
+    return await call('signIn', kind, personal ? { personal: true } : undefined);
   } catch (e) {
     if (ui.editor) ui.editor.error = message(e);
     else ui.pageError = message(e);
@@ -167,6 +172,13 @@ function editor(ed: EditorState, accounts: AccountView[]): HTMLElement {
     rerender();
   };
   const google = inp.kind === 'gdrive';
+  // A new sign-in from the editor becomes the destination's account, and its folders are listed straight away.
+  const picked = (a: AccountView) => {
+    ed.accountKey = a.key;
+    ed.trail = [];
+    if (!google) void load(ed, null);
+    rerender();
+  };
 
   const location = !cloud
     ? h(
@@ -201,7 +213,7 @@ function editor(ed: EditorState, accounts: AccountView[]): HTMLElement {
                     else void load(ed, null);
                   }
                 },
-                kindAccounts.map((a) => h('option', { value: a.key, selected: a.key === ed.accountKey }, a.label))
+                kindAccounts.map((a) => h('option', { value: a.key, selected: a.key === ed.accountKey }, accountLabel(a)))
               )
             : h('span', { class: 'muted' }, `Not signed in to ${SERVICE[inp.kind as CloudKind]}.`),
           h(
@@ -209,16 +221,25 @@ function editor(ed: EditorState, accounts: AccountView[]): HTMLElement {
             {
               onclick: async () => {
                 const a = await signIn(inp.kind as CloudKind);
-                if (a) {
-                  ed.accountKey = a.key;
-                  ed.trail = [];
-                  if (!google) void load(ed, null);
-                  rerender();
-                }
+                if (a) picked(a);
               }
             },
             kindAccounts.length ? 'Another account…' : 'Sign in…'
           ),
+          inp.kind === 'onedrive'
+            ? h(
+                'button',
+                {
+                  title: 'Outlook.com or a personal OneDrive',
+                  onclick: async () => {
+                    const a = await signIn('onedrive', true);
+                    if (a) picked(a);
+                  }
+                },
+                'Personal account…'
+              )
+            : null,
+
           !google && !isNew && !ed.entries && ed.accountKey ? h('button', { onclick: () => void load(ed, null) }, 'Change folder…') : null
         ),
         google && ed.accountKey

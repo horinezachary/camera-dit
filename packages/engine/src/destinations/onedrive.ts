@@ -23,17 +23,20 @@ export const ONEDRIVE_FRAGMENT_MAX = 60 * 1024 * 1024;
 const SMALL_MAX = 4 * 1024 * 1024;
 
 /**
- * Microsoft sign-in for work and school accounts. `tenant` is the organisation's directory, or "organizations" to
- * let the operator pick at sign-in. The app is a public client, so there is no secret, only PKCE.
+ * Microsoft sign-in. For work and school accounts `tenant` is the organisation's directory, or "organizations" to let
+ * the operator pick at sign-in. A personal account (Outlook.com, personal OneDrive) signs in through "consumers"
+ * instead, without the SharePoint scope: personal accounts have no SharePoint, and asking for it fails their
+ * sign-in. The app is a public client, so there is no secret, only PKCE.
  */
-export function microsoftOAuth(clientId: string, tenant = 'organizations'): OAuthProvider {
+export function microsoftOAuth(clientId: string, tenant = 'organizations', personal = false): OAuthProvider {
+  const authority = personal ? 'consumers' : tenant;
   return {
     name: 'Microsoft',
-    authorizeUrl: `https://login.microsoftonline.com/${tenant}/oauth2/v2.0/authorize`,
-    tokenUrl: `https://login.microsoftonline.com/${tenant}/oauth2/v2.0/token`,
+    authorizeUrl: `https://login.microsoftonline.com/${authority}/oauth2/v2.0/authorize`,
+    tokenUrl: `https://login.microsoftonline.com/${authority}/oauth2/v2.0/token`,
     clientId,
     // offline_access is what gives a refresh token. Sites.ReadWrite.All reaches SharePoint libraries the user can edit.
-    scopes: ['offline_access', 'User.Read', 'Files.ReadWrite.All', 'Sites.ReadWrite.All'],
+    scopes: personal ? ['offline_access', 'User.Read', 'Files.ReadWrite.All'] : ['offline_access', 'User.Read', 'Files.ReadWrite.All', 'Sites.ReadWrite.All'],
     pkce: true
   };
 }
@@ -111,8 +114,8 @@ export class GraphClient {
     return authedFetch(this.tokens, url, init, this.opts);
   }
 
-  async me(): Promise<{ displayName: string; userPrincipalName: string }> {
-    return json(await this.fetch(`${this.api}/me?$select=displayName,userPrincipalName`), 'Reading the Microsoft account');
+  async me(): Promise<{ displayName: string; userPrincipalName: string; mail?: string | null }> {
+    return json(await this.fetch(`${this.api}/me?$select=displayName,userPrincipalName,mail`), 'Reading the Microsoft account');
   }
 
   /** The signed-in person's own OneDrive. */

@@ -27,6 +27,8 @@ export interface AccountView {
   key: string;
   kind: CloudKind;
   label: string;
+  /** A personal Microsoft account (Outlook.com, personal OneDrive) rather than a work or school one. */
+  personal?: boolean;
 }
 
 export interface PresetView extends DestinationPreset {
@@ -190,7 +192,8 @@ export interface CoreApi {
   cancel(jobId: string): Promise<void>;
   setPriority(jobId: string, priority: number): Promise<void>;
   removeJob(jobId: string): Promise<void>;
-  signIn(kind: CloudKind): Promise<AccountView>;
+  /** `personal` signs in a personal Microsoft account instead of a work or school one. Only for OneDrive. */
+  signIn(kind: CloudKind, opts?: { personal?: boolean }): Promise<AccountView>;
   signOut(accountKey: string): Promise<void>;
   browse(accountKey: string, ref: string | null): Promise<BrowseEntry[]>;
   /** Opens Google's folder picker in the browser. Null if no folder was chosen. */

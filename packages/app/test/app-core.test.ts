@@ -325,3 +325,55 @@ describe('EncryptedFileSecretStore', () => {
     await expect(s.get('x')).rejects.toThrow(/keychain is not available/);
   });
 });
+
+describe('Microsoft sign-in', () => {
+  /** Signs in to Microsoft through a stand-in sign-in page, token server and Graph, and reports what was asked for. */
+  async function signInMs(c: AppCore, upn: string, personal: boolean) {
+    const seen: { authorize?: URL; tokenPaths: string[] } = { tokenPaths: [] };
+    const server = createServer((req, res) => {
+      if (req.url?.includes('/token')) {
+        seen.tokenPaths.push(req.url);
+        req.resume();
+        req.on('end', () => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ access_token: 'at', refresh_token: 'rt', expires_in: 3600 })));
+      } else res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ displayName: 'Sam', userPrincipalName: upn }));
+    });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const o = c as unknown as { opts: Record<string, unknown> };
+    // Keeps the real authority in the path, so the test sees which sign-in each account uses.
+    o.opts.providers = { onedrive: (p: OAuthProvider) => ({ ...p, tokenUrl: base + new URL(p.tokenUrl).pathname }) };
+    o.opts.clientOptions = { onedrive: { api: base } };
+    o.opts.openExternal = async (url: string) => {
+      const u = new URL(url);
+      seen.authorize = u;
+      const back = new URL(u.searchParams.get('redirect_uri')!);
+      back.searchParams.set('code', 'c');
+      back.searchParams.set('state', u.searchParams.get('state')!);
+      setTimeout(() => void fetch(back).catch(() => {}), 0);
+    };
+    const account = await c.signIn('onedrive', personal ? { personal: true } : undefined);
+    server.close();
+    return { account, seen };
+  }
+
+  it('signs in personal accounts through consumers, without SharePoint, kept apart from a work account', async () => {
+    await core.saveSettings({ clients: { onedrive: { clientId: 'ms-id' } } });
+    const work = await signInMs(core, 'sam@contoso.com', false);
+    expect(work.seen.authorize!.pathname).toBe('/organizations/oauth2/v2.0/authorize');
+    expect(work.seen.authorize!.searchParams.get('scope')).toContain('Sites.ReadWrite.All');
+    expect(work.account).toEqual({ key: 'onedrive:sam@contoso.com', kind: 'onedrive', label: 'sam@contoso.com' });
+
+    const home = await signInMs(core, 'Sam@contoso.com', true);
+    expect(home.seen.authorize!.pathname).toBe('/consumers/oauth2/v2.0/authorize');
+    expect(home.seen.authorize!.searchParams.get('scope')).not.toContain('Sites.');
+    expect(home.seen.tokenPaths).toEqual(['/consumers/oauth2/v2.0/token']);
+    expect(home.account).toEqual({ key: 'onedrive:personal:sam@contoso.com', kind: 'onedrive', label: 'Sam@contoso.com', personal: true });
+    expect(core.snapshot().accounts.map((a) => a.key)).toEqual(['onedrive:sam@contoso.com', 'onedrive:personal:sam@contoso.com']);
+
+    // After a restart the personal account still refreshes through consumers.
+    await core.close();
+    core = await makeCore();
+    const t = await (core as unknown as { tokenSource(k: string): Promise<{ provider: OAuthProvider }> }).tokenSource('onedrive:personal:sam@contoso.com');
+    expect(new URL(t.provider.tokenUrl).pathname).toBe('/consumers/oauth2/v2.0/token');
+  });
+});
