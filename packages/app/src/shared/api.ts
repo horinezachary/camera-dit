@@ -54,6 +54,8 @@ export interface ClientSettings {
   box: { clientId: string; hasSecret: boolean; redirectPort: number };
   gdrive: { clientId: string; hasSecret: boolean };
   onedrive: { clientId: string; tenant: string };
+  /** Services this build has a sign-in app for, used while the client ID above is blank. */
+  builtIn: { box: boolean; gdrive: boolean; onedrive: boolean };
 }
 
 export interface SettingsView {
