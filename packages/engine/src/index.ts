@@ -21,3 +21,5 @@ export * from './manifest.js';
 export * from './transfer.js';
 export * from './plan.js';
 export * from './split.js';
+export * from './auth.js';
+export * from './destinations/box.js';
