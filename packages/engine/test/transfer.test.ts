@@ -74,10 +74,13 @@ describe('TransferRunner', () => {
     expect(names).toContain('A001.mov.sha256');
     expect(names).toContain('A001.mov.md5');
     expect(Buffer.compare(await readFile(join(folder, 'A001.mov')), data.get('A001.mov')!)).toBe(0);
-    // The checksum list is in shasum's format and checks out with the real tool.
+    // The checksum list is in shasum's format and checks out with the real tool (GNU sha256sum, so on Linux).
     const manifest = names.find((n) => n.startsWith('MANIFEST_Deck_2_') && n.endsWith('.sha256'))!;
-    expect(execFileSync('sha256sum', ['-c', manifest], { cwd: folder }).toString()).toMatch(/A001.mov: OK/);
-    expect(execFileSync('sha256sum', ['-c', 'A002.mov.sha256'], { cwd: folder }).toString()).toMatch(/OK/);
+    expect(manifest).toBeTruthy();
+    if (process.platform === 'linux') {
+      expect(execFileSync('sha256sum', ['-c', manifest], { cwd: folder }).toString()).toMatch(/A001.mov: OK/);
+      expect(execFileSync('sha256sum', ['-c', 'A002.mov.sha256'], { cwd: folder }).toString()).toMatch(/OK/);
+    }
     const json = JSON.parse(await readFile(join(folder, manifest.replace(/\.sha256$/, '.json')), 'utf8'));
     expect(json.entries).toHaveLength(2);
     expect(json.entries.map((e: { files: { relPath: string }[] }) => e.files[0].relPath).sort()).toEqual(['A001.mov', 'A002.mov']);

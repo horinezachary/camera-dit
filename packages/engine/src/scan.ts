@@ -11,7 +11,7 @@
 
 import { createHash } from 'node:crypto';
 import { readdir, stat } from 'node:fs/promises';
-import { basename, dirname, extname, join, relative } from 'node:path';
+import { basename, dirname, extname, join, relative, sep } from 'node:path';
 import { probe, timecodeToFrames, type MediaInfo } from './probe.js';
 import { makeThumbnails, thumbnailKey } from './thumbnail.js';
 import type { Volume } from './volumes.js';
@@ -19,6 +19,11 @@ import type { Volume } from './volumes.js';
 export const MEDIA_EXTENSIONS = new Set(['.mov', '.mp4', '.m4v', '.mxf']);
 const SIDECAR_EXTENSIONS = new Set(['.fcpxml', '.xml']);
 const SKIP_DIRS = new Set(['.Spotlight-V100', '.Trashes', '.fseventsd', '.TemporaryItems', '$RECYCLE.BIN', 'System Volume Information', '.DocumentRevisions-V100']);
+
+/** A path inside the drive with forward slashes on every system, so manifests and ids read the same on a Mac and a PC. */
+function posixRel(root: string, path: string): string {
+  return relative(root, path).split(sep).join('/');
+}
 
 export type FileRole = 'main' | 'continuation' | 'angle' | 'sidecar' | 'frames';
 
@@ -135,7 +140,7 @@ export async function scanVolume(volume: Volume, opts: ScanOptions = {}): Promis
   const files = await pool(media, opts.concurrency ?? 4, async (f) => {
     const rf: RecordingFile & { birthtimeMs: number } = {
       path: f.path,
-      relPath: relative(volume.mountPoint, f.path),
+      relPath: posixRel(volume.mountPoint, f.path),
       size: f.size,
       mtimeMs: f.mtimeMs,
       birthtimeMs: f.birthtimeMs,
@@ -161,7 +166,7 @@ export async function scanVolume(volume: Volume, opts: ScanOptions = {}): Promis
       const scStem = basename(sc.path).replace(/\.[^.]+$/, '');
       const matches = stem.length >= 3 && scStem.length >= 3 && (stem.startsWith(scStem) || scStem.startsWith(stem));
       if (dirname(sc.path) === dirname(g.files[0].path) && matches) {
-        rec.files.push({ path: sc.path, relPath: relative(volume.mountPoint, sc.path), size: sc.size, mtimeMs: sc.mtimeMs, role: 'sidecar', media: null });
+        rec.files.push({ path: sc.path, relPath: posixRel(volume.mountPoint, sc.path), size: sc.size, mtimeMs: sc.mtimeMs, role: 'sidecar', media: null });
         rec.size += sc.size;
       }
     }
@@ -170,7 +175,7 @@ export async function scanVolume(volume: Volume, opts: ScanOptions = {}): Promis
 
   for (const [dir, frames] of dngDirs) {
     frames.sort((a, b) => a.path.localeCompare(b.path));
-    const rfs: RecordingFile[] = frames.map((f) => ({ path: f.path, relPath: relative(volume.mountPoint, f.path), size: f.size, mtimeMs: f.mtimeMs, role: 'frames', media: null }));
+    const rfs: RecordingFile[] = frames.map((f) => ({ path: f.path, relPath: posixRel(volume.mountPoint, f.path), size: f.size, mtimeMs: f.mtimeMs, role: 'frames', media: null }));
     const rec = buildRecording(volume, 'dng-sequence', rfs, frames[0].birthtimeMs);
     rec.title = basename(dir);
     rec.typeLabel = `CinemaDNG, ${frames.length} frames`;

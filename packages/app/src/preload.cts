@@ -9,5 +9,6 @@ contextBridge.exposeInMainWorld('dit', {
   chooseFolder: (title: string) => ipcRenderer.invoke('dit:chooseFolder', title),
   chooseThemeFile: () => ipcRenderer.invoke('dit:chooseThemeFile'),
   reveal: (path: string) => ipcRenderer.invoke('dit:reveal', path),
-  openLink: (url: string) => ipcRenderer.invoke('dit:openLink', url)
+  openLink: (url: string) => ipcRenderer.invoke('dit:openLink', url),
+  platform: process.platform
 });

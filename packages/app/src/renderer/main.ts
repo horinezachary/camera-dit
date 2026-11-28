@@ -54,6 +54,7 @@ function render(): void {
   swap(root, frag);
 }
 
+document.body.classList.add(`platform-${window.dit.platform}`);
 onRender(render);
 window.dit.onState(setState);
 window.dit.onProgress(setProgress);

@@ -16,6 +16,8 @@ const UNSAFE = /[\\/:*?"<>|\u0000-\u001f]/g;
 
 export function safeSegment(s: string): string {
   const cleaned = s.replace(UNSAFE, '-').replace(/\s+/g, ' ').trim().replace(/^\.+/, '').replace(/[. ]+$/, '');
+  // Windows refuses these device names as file or folder names, with or without an extension.
+  if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(cleaned)) return `_${cleaned}`;
   return cleaned || 'untitled';
 }
 
