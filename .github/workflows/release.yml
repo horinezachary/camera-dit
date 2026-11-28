@@ -40,6 +40,34 @@ jobs:
         run: |
           IFS=',' read -ra targets <<< "${{ matrix.ffmpeg }}"
           for t in "${targets[@]}"; do node scripts/fetch-ffmpeg.mjs $t; done
+      # Says which signing and sign-in settings this build has, by name only, so a missing or misnamed secret shows
+      # up here instead of as an unsigned build. Values are never printed.
+      - name: Check settings
+        shell: bash
+        run: |
+          for name in "${!S_@}"; do
+            printf '%-34s %s\n' "${name#S_}" "$([ -n "${!name}" ] && echo set || echo missing)"
+          done
+        env:
+          S_MAC_CERT_P12_BASE64: ${{ secrets.MAC_CERT_P12_BASE64 }}
+          S_MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+          S_APPLE_ID: ${{ secrets.APPLE_ID }}
+          S_APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          S_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          S_AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          S_AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          S_AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          S_AZURE_PUBLISHER_NAME: ${{ vars.AZURE_PUBLISHER_NAME }}
+          S_AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          S_AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          S_AZURE_CERT_PROFILE: ${{ vars.AZURE_CERT_PROFILE }}
+          S_DIT_BOX_CLIENT_ID: ${{ secrets.DIT_BOX_CLIENT_ID }}
+          S_DIT_BOX_CLIENT_SECRET: ${{ secrets.DIT_BOX_CLIENT_SECRET }}
+          S_DIT_GOOGLE_CLIENT_ID: ${{ secrets.DIT_GOOGLE_CLIENT_ID }}
+          S_DIT_GOOGLE_CLIENT_SECRET: ${{ secrets.DIT_GOOGLE_CLIENT_SECRET }}
+          S_DIT_GOOGLE_API_KEY: ${{ secrets.DIT_GOOGLE_API_KEY }}
+          S_DIT_MICROSOFT_CLIENT_ID: ${{ secrets.DIT_MICROSOFT_CLIENT_ID }}
+          S_DIT_MICROSOFT_TENANT: ${{ secrets.DIT_MICROSOFT_TENANT }}
       - name: Build installers
         shell: bash
         working-directory: packages/app
@@ -58,6 +86,23 @@ jobs:
               "-c.win.azureSignOptions.codeSigningAccountName=$AZURE_SIGNING_ACCOUNT"
               "-c.win.azureSignOptions.certificateProfileName=$AZURE_CERT_PROFILE"
             )
+          fi
+          # Mac signing switches on only with a certificate. electron-builder reads an empty CSC_LINK as a file path
+          # (the folder it runs in) and stops, so it is set only when the secret has a value.
+          if [ "${{ matrix.target }}" = "--mac" ]; then
+            if [ -n "$MAC_CERT_P12_BASE64" ]; then
+              export CSC_LINK="$MAC_CERT_P12_BASE64" CSC_KEY_PASSWORD="$MAC_CERT_PASSWORD"
+              # Notarising needs all three; electron-builder does it after signing when they are set.
+              if [ -n "$APPLE_ID" ] && [ -n "$APPLE_APP_SPECIFIC_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; then
+                echo "Signing with the Developer ID certificate and notarising."
+              else
+                echo "::warning::Signing, but not notarising: APPLE_ID, APPLE_APP_PASSWORD or APPLE_TEAM_ID is missing."
+                unset APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID
+              fi
+            else
+              echo "::warning::No MAC_CERT_P12_BASE64 secret, so the Mac build is unsigned."
+              export CSC_IDENTITY_AUTO_DISCOVERY=false
+            fi
           fi
           npm run dist -- "${args[@]}"
         env:
@@ -79,12 +124,23 @@ jobs:
           AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
           AZURE_CERT_PROFILE: ${{ vars.AZURE_CERT_PROFILE }}
           # Mac: signing and notarising happen when these secrets are set; without them the build is unsigned.
-          CSC_LINK: ${{ secrets.MAC_CERT_P12_BASE64 }}
-          CSC_KEY_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+          MAC_CERT_P12_BASE64: ${{ secrets.MAC_CERT_P12_BASE64 }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          CSC_IDENTITY_AUTO_DISCOVERY: ${{ secrets.MAC_CERT_P12_BASE64 != '' }}
+      # Proves what the build is: the signing authority, and whether Gatekeeper accepts it as notarised.
+      - name: Check the Mac signature
+        if: matrix.target == '--mac'
+        shell: bash
+        working-directory: packages/app/release
+        run: |
+          for app in mac*/camera-dit.app; do
+            echo "== $app"
+            codesign -dv --verbose=2 "$app" 2>&1 | grep -E '^(Authority|TeamIdentifier|Runtime)' || echo "not signed"
+            spctl -a -vv -t exec "$app" 2>&1 || true
+            xcrun stapler validate "$app" 2>&1 || true
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: camera-dit-${{ runner.os }}
