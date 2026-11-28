@@ -13,3 +13,13 @@ thumbnails, sizes and the SHA-256 of every delivered file. Import the same theme
 exports (`rcs-theme/2`, or the older `rcs-theme/1`) to put your logo, title and colours on it. Reports print on white,
 so a theme's light version is used; a dark-only theme keeps its logo and a darkened accent. The desktop app saves
 the report as a PDF; without it the engine writes the same report as HTML.
+
+## Google Shared Drives
+
+Sign in with the Google account that is a member of the client's shared drive, then pick the drive and folder.
+Files upload in order in 64 MiB chunks; after a dropped connection the upload asks Google what it already has and
+carries on from there, including after a restart. Each file is checked against the SHA-256 Google reports for it
+(MD5 where Google gives no SHA-256).
+
+Google takes at most 750 GB a day from one account, across all drives. The app counts what each account has sent
+and warns before a transfer that would go over; uploads made outside the app aren't counted.

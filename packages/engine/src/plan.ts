@@ -70,3 +70,11 @@ export function summarisePlan(job: NewJob, destinations: DestinationDriver[], sp
   }
   return out;
 }
+
+/** Warnings the destinations give for a job this size, for the same review step. */
+export async function destinationWarnings(job: NewJob, destinations: DestinationDriver[]): Promise<string[]> {
+  const total = job.items.reduce((n, it) => n + it.size, 0);
+  const out: string[] = [];
+  for (const d of destinations) out.push(...((await d.warnings?.(total).catch(() => [])) ?? []));
+  return out;
+}

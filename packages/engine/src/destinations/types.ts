@@ -75,6 +75,8 @@ export interface DestinationDriver {
   send(file: SendFile, ctx: SendContext): Promise<SendResult>;
   /** Writes a small file (manifest, sidecar, report). */
   writeFile(relPath: string, data: string | Uint8Array): Promise<void>;
+  /** Things the operator should know before a transfer of this size starts, such as a daily upload allowance. */
+  warnings?(totalBytes: number): Promise<string[]>;
   /** A link to the delivered folder, where the destination has one. */
   shareLink?(relFolder: string): Promise<string | null>;
 }
