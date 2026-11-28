@@ -140,7 +140,9 @@ export class FakeDrive {
       return m[1] === 'D1' ? { status: 200, body: { id: 'D1', name: 'Client Shared Drive', capabilities: { canAddChildren: this.canAdd } } } : this.err(404, 'notFound');
     }
     if (p === '/drive/v3/files' && req.method === 'GET') {
-      if (url.searchParams.get('driveId') !== 'D1' || url.searchParams.get('includeItemsFromAllDrives') !== 'true') return this.err(400, 'badRequest');
+      // A shared drive is listed by its id; My Drive by the user corpus, with no drive id.
+      const user = url.searchParams.get('corpora') === 'user' && !url.searchParams.has('driveId');
+      if (!user && (url.searchParams.get('driveId') !== 'D1' || url.searchParams.get('includeItemsFromAllDrives') !== 'true')) return this.err(400, 'badRequest');
       const query = url.searchParams.get('q') ?? '';
       const str = "'((?:[^'\\\\]|\\\\.)*)'";
       const unq = (s: string) => s.replace(/\\(.)/g, '$1');

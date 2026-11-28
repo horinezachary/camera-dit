@@ -21,9 +21,10 @@ Settings can also make a theme from scratch or edit the one in use: its name, th
 colours and logo, with the window showing each change as it is made. Export theme file saves it as an `rcs-theme/2`
 file, written the way the Rack Control Surface app writes its own, so the same file loads in either app.
 
-## Google Shared Drives
+## Google Drive
 
-Sign in with the Google account that is a member of the client's shared drive, then choose the folder in Google's folder picker.
+Sign in with the Google account that is a member of the client's shared drive (or whose My Drive you're sending
+to), then choose the folder in Google's folder picker. It has a tab for My Drive and one for shared drives.
 Files upload in order in 64 MiB chunks; after a dropped connection the upload asks Google what it already has and
 carries on from there, including after a restart. Each file is checked against the SHA-256 Google reports for it
 (MD5 where Google gives no SHA-256).
