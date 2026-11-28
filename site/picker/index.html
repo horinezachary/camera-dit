@@ -3,7 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="referrer" content="no-referrer">
+<!-- The picker's API key is restricted to this site, which Google checks from the Referer header, so the page must
+     send its origin. Only the origin goes: the fragment with the token is never part of a Referer. -->
+<meta name="referrer" content="strict-origin">
 <title>Choose a folder · HorineTech Camera DIT</title>
 <meta name="robots" content="noindex">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
