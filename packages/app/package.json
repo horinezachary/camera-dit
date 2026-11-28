@@ -8,7 +8,7 @@
   "scripts": {
     "start": "tsc -b ../.. && electron .",
     "bundle": "node scripts/bundle.mjs",
-    "dist": "tsc -b ../.. && node scripts/bundle.mjs && electron-builder --publish never",
+    "dist": "tsc -b ../.. && node scripts/bundle.mjs && electron-builder --publish never && node scripts/mac-download-names.mjs release",
     "fetch-ffmpeg": "node scripts/fetch-ffmpeg.mjs"
   },
   "devDependencies": {
