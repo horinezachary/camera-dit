@@ -57,8 +57,15 @@ export class FfmpegSplitter implements Splitter {
         factor *= 0.9;
         continue;
       }
-      const partsFrameHash = await frameHashOf(parts.map((p) => p.path), opts.signal);
+      const { hash: partsFrameHash, videoFrames } = await frameHashAndCounts(parts.map((p) => p.path), opts.signal);
       if (partsFrameHash !== sourceFrameHash) throw new FrameHashMismatchError(sourceFrameHash, partsFrameHash);
+      // Each part's timecode was written for the frame its cut was planned at. Check the cut landed there, so the
+      // parts line up on a timeline: every part but the last must hold exactly the frames up to the next cut.
+      const bounds = [0, ...cuts];
+      for (let i = 0; i < parts.length - 1; i++) {
+        const planned = bounds[i + 1] - bounds[i];
+        if (videoFrames[i] !== planned) throw new Error(`Part ${i + 1} of ${item.title} has ${videoFrames[i]} frames where ${planned} were planned, so its timecode would be wrong.`);
+      }
       const out: SplitPart[] = [];
       for (let i = 0; i < parts.length; i++) {
         const { bytes: _bytes, ...hashes } = await hashFile(parts[i].path, algos, { signal: opts.signal });
@@ -158,12 +165,20 @@ async function writeParts(
 
 /** Packet hashes of the files, read in order, folded per stream into one digest. */
 export async function frameHashOf(paths: string[], signal?: AbortSignal): Promise<string> {
+  return (await frameHashAndCounts(paths, signal)).hash;
+}
+
+/** The folded packet hash of the files, and how many video frames each one holds. */
+export async function frameHashAndCounts(paths: string[], signal?: AbortSignal): Promise<{ hash: string; videoFrames: number[] }> {
   let all = '';
+  const videoFrames: number[] = [];
   for (const p of paths) {
     const { stdout } = await run(tools.ffmpeg, ['-v', 'error', '-nostdin', '-i', p, '-map', '0:v:0', '-map', '0:a?', '-c', 'copy', '-f', 'framehash', '-hash', 'sha256', 'pipe:1'], { signal });
     all += stdout;
+    // Video is mapped first, so it is stream 0.
+    videoFrames.push(stdout.split('\n').filter((l) => /^0\s*,/.test(l)).length);
   }
-  return digestFrameHash(all);
+  return { hash: digestFrameHash(all), videoFrames };
 }
 
 /**
