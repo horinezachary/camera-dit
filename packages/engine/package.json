@@ -1,0 +1,15 @@
+{
+  "name": "@dit/engine",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Transfer engine: scans drives, copies, splits and uploads recordings, and verifies every hop by hash",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  }
+}

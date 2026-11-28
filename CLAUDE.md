@@ -1,0 +1,3 @@
+# camera-dit
+
+@AGENTS.md
