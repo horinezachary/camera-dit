@@ -1,7 +1,8 @@
 name: release
 # Builds the installers: DMG and zip for Apple silicon and Intel Macs, and an NSIS installer for Windows, each with
 # its own ffmpeg and ffprobe. Run it by hand from the Actions tab to get the installers as workflow artifacts, or
-# push a tag like v0.2.0 to publish a GitHub Release: the tag is the version, and installed copies update from it.
+# push a tag like v0.2.0 to publish a release: the tag is the version. Releases go to the public
+# horinezachary/camera-dit-releases repo, which installed copies update from, so this repo can stay private.
 on:
   workflow_dispatch:
   push:
@@ -106,10 +107,19 @@ jobs:
           merge-multiple: true
       - name: Publish the release
         env:
-          GH_TOKEN: ${{ github.token }}
+          # A fine-grained token with Contents read and write on the releases repo only.
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          RELEASES_REPO: horinezachary/camera-dit-releases
         run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Add the RELEASES_TOKEN secret: a fine-grained token with Contents read and write on $RELEASES_REPO."
+            exit 1
+          fi
           ls -l dist
           test -f dist/latest.yml && test -f dist/latest-mac.yml
           # A tag like v0.3.0-beta.1 is a pre-release: installed copies skip it, and testers download it by hand.
           pre=(); case "$GITHUB_REF_NAME" in *-*) pre=(--prerelease) ;; esac
-          gh release create "$GITHUB_REF_NAME" dist/* "${pre[@]}" --repo "$GITHUB_REPOSITORY" --title "camera-dit ${GITHUB_REF_NAME#v}" --generate-notes --verify-tag
+          # The tag is made in the releases repo too, on its main branch. Notes stay short: this repo's pull
+          # requests are private, so links to them would not open for anyone downloading.
+          gh release create "$GITHUB_REF_NAME" dist/* "${pre[@]}" --repo "$RELEASES_REPO" --target main \
+            --title "camera-dit ${GITHUB_REF_NAME#v}" --notes "camera-dit ${GITHUB_REF_NAME#v} for macOS (Apple silicon and Intel) and Windows."

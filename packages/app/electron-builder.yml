@@ -38,11 +38,12 @@ linux:
   icon: icons/png
   executableName: camera-dit
   target: [dir]
-# Updates: installed copies read new versions from this repo's GitHub Releases. Building writes latest.yml
-# (Windows) and latest-mac.yml (both Mac zips) next to the installers; the release workflow attaches them to the
-# release. electron-builder itself never publishes (`--publish never`), the workflow does once every build is in.
+# Updates: installed copies read new versions from the GitHub Releases of horinezachary/camera-dit-releases, a
+# public repo that holds only installers, so this one can stay private. Building writes latest.yml (Windows) and
+# latest-mac.yml (both Mac zips) next to the installers; the release workflow publishes them there once every build
+# is in. electron-builder itself never publishes (`--publish never`).
 publish:
   provider: github
   owner: horinezachary
-  repo: camera-dit
+  repo: camera-dit-releases
   releaseType: release

@@ -1,4 +1,4 @@
-// Updates from the project's GitHub Releases. This is the part that decides what to do, in plain Node so it can be
+// Updates from GitHub Releases in the public camera-dit-releases repo. This is the part that decides what to do, in plain Node so it can be
 // tested; the Electron shell supplies a driver that does the checking, downloading and installing.
 //
 // A transfer always comes first. A new version is downloaded only while no transfer is running or queued (so it
@@ -8,7 +8,8 @@
 
 import type { UpdateView } from '../shared/api.js';
 
-export const RELEASES_URL = 'https://github.com/horinezachary/camera-dit/releases';
+/** Where releases are published: a public repo of installers only, so the code's repo can stay private. */
+export const RELEASES_URL = 'https://github.com/horinezachary/camera-dit-releases/releases';
 
 export interface UpdateDriver {
   /** This copy's version. */
