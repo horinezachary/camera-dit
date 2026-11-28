@@ -77,3 +77,19 @@ describe('reportBranding', () => {
     expect(b.colors.accent).not.toBe('#FFE066');
   });
 });
+
+describe('window theme', () => {
+  it('fills each version from the app palette and works out the extra colours', async () => {
+    const { windowTheme, parseTheme, DARK_PALETTE } = await import('../src/index.js');
+    expect(windowTheme(null)).toBeNull();
+    const t = windowTheme(parseTheme({ format: 'rcs-theme/2', name: 'Acme', title: 'Acme Live', dark: { colors: { accent: '#3366FF', bg: '#000000' } } }))!;
+    expect(t.light).toBeNull();
+    expect(t.dark!.palette.bg).toBe('#000000');
+    expect(t.dark!.palette.text).toBe(DARK_PALETTE.text);
+    expect(t.dark!.palette.sel).toBe('rgba(51, 102, 255, 0.16)');
+    // White reads better than near-black on this blue.
+    expect(t.dark!.palette.accentInk).toBe('#FFFFFF');
+    const y = windowTheme(parseTheme({ format: 'rcs-theme/2', name: 'Y', title: 'Y', light: { colors: { accent: '#FFE000' } } }))!;
+    expect(y.light!.palette.accentInk).toBe('#16191E');
+  });
+});

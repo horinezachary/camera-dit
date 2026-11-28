@@ -185,3 +185,54 @@ export function reportBranding(theme: CustomTheme | null): ReportBranding {
   colors.accent = accent;
   return { title: theme.title, logo: dark.logo, colors };
 }
+
+/** The app window's own dark palette, which a theme's dark colours are laid over. */
+export const DARK_PALETTE: Record<ThemeKey, string> = {
+  bg: '#111418',
+  surface: '#181C22',
+  border: '#2B323C',
+  text: '#E7EAEE',
+  muted: '#8D97A5',
+  accent: '#F0A32A',
+  ok: '#3CCF82',
+  warn: '#F0B429',
+  error: '#FF6B6B'
+};
+
+/** Every colour the window uses, filled in from a theme variant. */
+export interface WindowPalette extends Record<ThemeKey, string> {
+  /** A second surface for headers and hovered rows. */
+  surface2: string;
+  /** Text on an accent-coloured button. */
+  accentInk: string;
+  /** Background of a selected card: the accent, faint. */
+  sel: string;
+}
+
+export interface WindowTheme {
+  title: string;
+  /** Each is null when the theme has no version for that mode; the window then uses the other one. */
+  dark: { palette: WindowPalette; logo: string | null } | null;
+  light: { palette: WindowPalette; logo: string | null } | null;
+}
+
+function windowPalette(colors: ThemeColors, base: Record<ThemeKey, string>, dark: boolean): WindowPalette {
+  const c = { ...base, ...colors };
+  const [r, g, b] = rgb(c.accent);
+  return {
+    ...c,
+    surface2: mix(c.surface, c.border, dark ? 0.35 : 0.5),
+    accentInk: contrast(c.accent, '#FFFFFF') >= contrast(c.accent, '#16191E') ? '#FFFFFF' : '#16191E',
+    sel: `rgba(${r}, ${g}, ${b}, ${dark ? 0.16 : 0.12})`
+  };
+}
+
+/** What the app window uses from a theme: both versions' colours and logos. Null with no theme. */
+export function windowTheme(theme: CustomTheme | null): WindowTheme | null {
+  if (!theme) return null;
+  return {
+    title: theme.title,
+    dark: theme.dark ? { palette: windowPalette(theme.dark.colors, DARK_PALETTE, true), logo: theme.dark.logo } : null,
+    light: theme.light ? { palette: windowPalette(theme.light.colors, LIGHT_PALETTE, false), logo: theme.light.logo } : null
+  };
+}

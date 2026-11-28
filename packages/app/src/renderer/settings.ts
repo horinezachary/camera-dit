@@ -110,8 +110,8 @@ export function settingsView(): HTMLElement {
         h(
           'div',
           { class: 'panel', style: 'display:grid;gap:12px' },
-          h('div', { class: 'row' }, h('span', { class: 'grow' }, s.theme ? h('span', null, 'Theme ', h('b', null, s.theme.name)) : h('span', { class: 'muted' }, 'No theme: reports use the plain light style.')), h('button', { onclick: importTheme }, 'Import theme file…'), s.theme ? h('button', { onclick: () => void call('clearTheme') }, 'Remove') : null),
-          h('div', { class: 'small muted' }, 'Use the theme file the Rack Control Surface app exports. The report uses its light colours, logo and title.'),
+          h('div', { class: 'row' }, h('span', { class: 'grow' }, s.theme ? h('span', null, 'Theme ', h('b', null, s.theme.name)) : h('span', { class: 'muted' }, 'No theme: the app and reports use the plain camera-dit style.')), h('button', { onclick: importTheme }, 'Import theme file…'), s.theme ? h('button', { onclick: () => void call('clearTheme') }, 'Remove') : null),
+          h('div', { class: 'small muted' }, 'Use the theme file the Rack Control Surface app exports. The app takes its colours and logo, following the system\'s light or dark setting where the theme has both. Reports use its light colours, logo and title.'),
           h('div', { class: 'report-preview', style: `border-bottom:3px solid ${b.colors.accent}` }, b.logo ? h('img', { src: b.logo, alt: '' }) : null, h('div', null, h('div', { class: 't' }, b.title || 'Transfer report'), h('div', { style: `color:${b.colors.muted}` }, 'Show · Deck 2'))),
           h('div', { class: 'swatches' }, SWATCHES.map((k) => h('div', { class: 'swatch', title: `${k} ${b.colors[k]}`, style: `background:${b.colors[k]}` })))
         )

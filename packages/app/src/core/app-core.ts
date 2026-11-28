@@ -36,6 +36,7 @@ import {
   onedrivePreset,
   parseTheme,
   reportBranding,
+  windowTheme,
   scanVolume,
   summarisePlan,
   writeFileAtomic,
@@ -237,6 +238,7 @@ export class AppCore extends EventEmitter implements CoreApi {
         stagingDir: this.settings.stagingDir,
         sourceCheck: this.settings.sourceCheck,
         theme: this.settings.theme ? { name: this.settings.theme.name, title: this.settings.theme.title } : null,
+        windowTheme: windowTheme(this.settings.theme),
         branding: reportBranding(this.settings.theme),
         clients: this.clientView()
       },

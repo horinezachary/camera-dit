@@ -183,7 +183,29 @@ label.check {
 .topbar .brand {
   font-weight: 700;
   letter-spacing: 0.02em;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
 
+/* An imported theme's logo, one per mode. */
+.topbar .logo {
+  height: 22px;
+  max-width: 140px;
+  object-fit: contain;
+}
+
+.topbar .logo-light {
+  display: none;
+}
+
+@media (prefers-color-scheme: light) {
+  .topbar .logo-dark {
+    display: none;
+  }
+  .topbar .logo-light {
+    display: inline;
+  }
 }
 
 .tabs {
