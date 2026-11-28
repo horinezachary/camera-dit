@@ -178,6 +178,14 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      # The version reaches electron-builder as an argument; a build that lost it would carry package.json's version
+      # under the new tag, and installed copies would never be offered it.
+      - name: Check the version
+        shell: bash
+        working-directory: packages/app/release
+        run: |
+          grep -H '^version:' latest*.yml
+          grep -qx "version: ${{ needs.version.outputs.version }}" latest*.yml
       # Proves what the build is: the signing authority, and whether Gatekeeper accepts it as notarised.
       - name: Check the Mac signature
         if: matrix.target == '--mac'
