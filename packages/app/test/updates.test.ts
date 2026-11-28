@@ -43,7 +43,7 @@ describe('UpdateManager', () => {
     const { m, notices } = manager(d);
     expect(m.view()).toMatchObject({ current: '0.2.0', mode: 'auto', status: 'idle' });
     await m.check();
-    expect(m.view()).toMatchObject({ status: 'downloading', version: '0.3.0', percent: 42, url: 'https://github.com/horinezachary/camera-dit/releases/tag/v0.3.0' });
+    expect(m.view()).toMatchObject({ status: 'downloading', version: '0.3.0', percent: 42, url: 'https://github.com/horinezachary/camera-dit-releases/releases/tag/v0.3.0' });
     // Nothing more to look for while it downloads.
     await m.check();
     expect(d.check).toHaveBeenCalledTimes(1);

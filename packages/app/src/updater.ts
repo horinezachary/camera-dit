@@ -1,4 +1,4 @@
-// The updater for installed copies: electron-updater reading this repo's GitHub Releases (the feed is set by
+// The updater for installed copies: electron-updater reading the public camera-dit-releases repo (the feed is set by
 // `publish` in electron-builder.yml and baked into the installer). The core decides when to check, download and
 // install; this only does each step.
 

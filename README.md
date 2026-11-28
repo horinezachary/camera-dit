@@ -110,12 +110,19 @@ Mac build opens with right-click, **Open**, and an unsigned Windows installer sh
 
 ### Releases and updates
 
-To release a version, push a tag: `git tag v0.2.0 && git push origin v0.2.0`. The tag is the version, so
-`package.json` isn't changed. The release workflow builds both platforms, then publishes one GitHub Release with the
-installers and the update files (`latest.yml`, `latest-mac.yml` and the `.blockmap`s). A tag with a hyphen, such as
-`v0.3.0-beta.1`, is published as a pre-release, and installed copies skip it.
+Releases are published to a separate public repo, `horinezachary/camera-dit-releases`. It holds only installers
+and update files, so this repo can stay private and the app needs no token to read it. To set it up once:
 
-Installed copies check that repository's releases a few seconds after they start and every six hours after that.
+1. Create `horinezachary/camera-dit-releases` as a **public** repo with a README, so it has a `main` branch.
+2. Make a fine-grained personal access token with access to only that repo and **Contents: Read and write**.
+3. Add it to this repo as the Actions secret `RELEASES_TOKEN`.
+
+To release a version, push a tag: `git tag v0.2.0 && git push origin v0.2.0`. The tag is the version, so
+`package.json` isn't changed. The release workflow builds both platforms, then publishes one release in
+camera-dit-releases with the installers and the update files (`latest.yml`, `latest-mac.yml` and the `.blockmap`s).
+A tag with a hyphen, such as `v0.3.0-beta.1`, is published as a pre-release, and installed copies skip it.
+
+Installed copies check that repo's releases a few seconds after they start and every six hours after that.
 **Settings → Updates** shows the version and has **Check now**. A transfer always comes first:
 
 - **Windows**: a new version downloads once no transfer is running or waiting. It installs when the app quits, or
