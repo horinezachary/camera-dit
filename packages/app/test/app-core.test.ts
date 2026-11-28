@@ -10,6 +10,7 @@ import { AppCore } from '../src/core/app-core.js';
 import { browserSignIn } from '../src/core/loopback.js';
 import { EncryptedFileSecretStore, type Cipher } from '../src/core/secrets.js';
 import { CORE_METHODS, type AppState } from '../src/shared/api.js';
+import { themeCss, themeLogos } from '../src/renderer/theme.js';
 
 let dir: string;
 let core: AppCore;
@@ -108,6 +109,22 @@ describe('AppCore', () => {
     expect(s.drives).toHaveLength(1);
     // The secret went to the keychain, not the settings file.
     expect(await readFile(join(dir, 'data', 'settings.json'), 'utf8')).not.toContain('shh');
+  });
+
+  it('gives the window the imported theme, and its own look again once it is removed', async () => {
+    expect(core.snapshot().settings.windowTheme).toBeNull();
+    await core.importTheme(JSON.stringify({ format: 'rcs-theme/2', name: 'Acme', title: 'Acme Live', dark: { colors: { accent: '#3366FF' }, logo: PNG }, light: { colors: { accent: '#0055AA' } } }));
+    const t = core.snapshot().settings.windowTheme!;
+    expect(t.dark!.palette.accent).toBe('#3366FF');
+    expect(t.dark!.logo).toBe(PNG);
+    expect(t.light!.palette.accent).toBe('#0055AA');
+    const css = themeCss(t);
+    expect(css).toContain('--accent: #3366FF;');
+    expect(css).toMatch(/@media \(prefers-color-scheme: light\) \{ :root \{[^}]*--accent: #0055AA;/);
+    expect(themeLogos(t)).toEqual({ dark: PNG, light: null });
+    await core.clearTheme();
+    expect(core.snapshot().settings.windowTheme).toBeNull();
+    expect(themeCss(null)).toBe('');
   });
 
   it('explains a bad theme file', async () => {

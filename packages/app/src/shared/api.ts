@@ -1,7 +1,7 @@
 // What the window and the app's main process say to each other. The window only ever sees this: no file system, no
 // tokens, no engine objects, just plain data and a fixed list of calls.
 
-import type { DestinationKind, DestinationPreset, Job, Modifications, PlanSummary, Recording, ReportBranding, TransferStage, Volume } from '@dit/engine';
+import type { DestinationKind, DestinationPreset, Job, Modifications, PlanSummary, Recording, ReportBranding, TransferStage, Volume, WindowTheme } from '@dit/engine';
 
 export type CloudKind = Exclude<DestinationKind, 'folder'>;
 
@@ -63,6 +63,8 @@ export interface SettingsView {
   stagingDir: string;
   sourceCheck: boolean;
   theme: { name: string; title: string } | null;
+  /** The imported theme as the window uses it, or null for the app's own look. */
+  windowTheme: WindowTheme | null;
   branding: ReportBranding;
   clients: ClientSettings;
 }

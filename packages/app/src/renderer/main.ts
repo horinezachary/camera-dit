@@ -5,6 +5,7 @@ import { h, swap } from './dom.js';
 import { drivesView } from './drives.js';
 import { queueView } from './queue.js';
 import { settingsView } from './settings.js';
+import { applyTheme, themeLogos } from './theme.js';
 import { call, onRender, setProgress, setState, state, ui, type Tab } from './store.js';
 
 const TABS: { tab: Tab; name: string }[] = [
@@ -16,13 +17,21 @@ const TABS: { tab: Tab; name: string }[] = [
 
 const root = document.getElementById('app')!;
 
+/** The app's name, after the imported theme's logo when there is one. */
+function brand(): HTMLElement {
+  const logos = themeLogos(state!.settings.windowTheme);
+  const img = (src: string | null, cls: string) => (src && /^data:image\//.test(src) ? h('img', { class: `logo ${cls}`, src, alt: '' }) : null);
+  return h('span', { class: 'brand' }, img(logos.dark, 'logo-dark'), img(logos.light, 'logo-light'), 'camera-dit');
+}
+
 function render(): void {
   if (!state) return;
+  applyTheme(state.settings.windowTheme);
   const active = state.jobs.filter((j) => j.status === 'running' || j.status === 'queued' || j.status === 'paused').length;
   const top = h(
     'header',
     { class: 'topbar' },
-    h('span', { class: 'brand' }, 'camera-dit'),
+    brand(),
     h(
       'nav',
       { class: 'tabs' },
