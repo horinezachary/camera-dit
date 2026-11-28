@@ -34,12 +34,16 @@ export class FakeBox {
   partFailures: number[] = [];
   commit202 = 1;
   partPuts = 0;
+  /** Requests still being answered. A client that gave up can still have one on its way here. */
+  inFlight = 0;
   /** Bytes the cap allows, per file. */
   maxFile = Infinity;
   private seq = 1000;
 
   async start(): Promise<void> {
     this.server = createServer((req, res) => {
+      this.inFlight++;
+      res.on('close', () => this.inFlight--);
       this.handle(req)
         .then(({ status, body, headers }) => {
           res.writeHead(status, { 'content-type': 'application/json', ...(headers ?? {}) });
@@ -52,6 +56,11 @@ export class FakeBox {
     });
     await new Promise<void>((r) => this.server.listen(0, '127.0.0.1', () => r()));
     this.base = `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`;
+  }
+
+  /** Resolves once no request is being handled. */
+  async idle(): Promise<void> {
+    while (this.inFlight > 0) await new Promise((r) => setTimeout(r, 10));
   }
 
   async stop(): Promise<void> {
