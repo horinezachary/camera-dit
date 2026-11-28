@@ -172,6 +172,7 @@ month on the Basic plan.
 
 The ffmpeg builds come from public static builds (GPL). Set `FFMPEG_URL` and `FFPROBE_URL` to pin a version for a
 release.
+
 ## Website
 
 `site/` is the project's GitHub Pages site: a home page and the privacy policy and terms of use that the Box, Google
