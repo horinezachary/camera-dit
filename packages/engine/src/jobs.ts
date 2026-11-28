@@ -26,6 +26,8 @@ export interface DeliveredFile {
 
 export interface Delivery {
   status: DeliveryStatus;
+  /** Where the whole file lands, relative to the destination root. Chosen once so a resume writes the same place. */
+  plannedRelPath?: string;
   files: DeliveredFile[];
   /** Destination-specific resume state, such as an upload session id and the parts it has. */
   checkpoint?: unknown;
@@ -49,6 +51,8 @@ export interface JobItem {
   title: string;
   sourcePath: string;
   size: number;
+  /** What the scan learned about the file; decides whether and how it can be split. */
+  media?: { container: string; videoCodec: string | null; intraOnly: boolean; fps: number | null; startTimecode: string | null };
   /** From the single source read. Present once the source has been read. */
   sourceHashes?: Hashes;
   /** Verified local copy that uploads run from. */
@@ -149,11 +153,24 @@ export class JobStore {
 
   async remove(id: string): Promise<void> {
     this.jobs.delete(id);
+    await this.writing.get(id)?.catch(() => {});
     await rm(join(this.dir, `${id}.json`), { force: true });
   }
 
-  private async save(job: Job): Promise<void> {
-    await writeFileAtomic(join(this.dir, `${job.id}.json`), JSON.stringify(job, null, 2));
+  private readonly writing = new Map<string, Promise<void>>();
+
+  /**
+   * Writes are queued per job so they land in order. The snapshot is taken when the write runs, so a burst of
+   * changes ends with the newest state on disk.
+   */
+  private save(job: Job): Promise<void> {
+    const prev = this.writing.get(job.id) ?? Promise.resolve();
+    const next = prev
+      .catch(() => {})
+      .then(() => (this.jobs.has(job.id) ? writeFileAtomic(join(this.dir, `${job.id}.json`), JSON.stringify(job, null, 2)) : undefined));
+    this.writing.set(job.id, next);
+    void next.finally(() => this.writing.get(job.id) === next && this.writing.delete(job.id)).catch(() => {});
+    return next;
   }
 
   private assertLoaded(): void {

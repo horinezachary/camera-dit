@@ -1,7 +1,7 @@
 // The transfer engine. It has no UI code so the desktop app, tests and a future command line all drive the same
 // code, and so a busy window can never stall a transfer.
 
-export const ENGINE_VERSION = '0.1.0';
+export { ENGINE_VERSION } from './version.js';
 
 export * from './hash.js';
 export * from './quickxor.js';
@@ -14,3 +14,9 @@ export * from './thumbnail.js';
 export * from './volumes.js';
 export * from './scan.js';
 export * from './drives.js';
+export * from './destinations/types.js';
+export * from './destinations/folder.js';
+export * from './naming.js';
+export * from './manifest.js';
+export * from './transfer.js';
+export * from './plan.js';
