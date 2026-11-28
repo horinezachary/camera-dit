@@ -1,7 +1,7 @@
 // What the window and the app's main process say to each other. The window only ever sees this: no file system, no
 // tokens, no engine objects, just plain data and a fixed list of calls.
 
-import type { DestinationKind, DestinationPreset, Job, Modifications, PlanSummary, Recording, ReportBranding, TransferStage, Volume, WindowTheme } from '@dit/engine';
+import type { DestinationKind, DestinationPreset, Job, Modifications, PlanSummary, Recording, ReportBranding, ThemeKey, TransferStage, Volume, WindowTheme } from '@dit/engine';
 
 export type CloudKind = Exclude<DestinationKind, 'folder'>;
 
@@ -67,6 +67,33 @@ export interface SettingsView {
   windowTheme: WindowTheme | null;
   branding: ReportBranding;
   clients: ClientSettings;
+}
+
+/** One version (dark or light) of a theme in the editor: every colour filled in, so each has a value to show. */
+export interface ThemeVersionDraft {
+  colors: Record<ThemeKey, string>;
+  logo: string | null;
+}
+
+/** A theme as the Settings editor works on it. Saved with saveTheme, which checks it like an imported file. */
+export interface ThemeDraft {
+  name: string;
+  title: string;
+  dark: ThemeVersionDraft | null;
+  light: ThemeVersionDraft | null;
+}
+
+export interface ThemeEditView {
+  /** The theme in use, or a new one to start from when there is none. */
+  draft: ThemeDraft;
+  /** The colours a version starts with when it is added. */
+  defaults: { dark: Record<ThemeKey, string>; light: Record<ThemeKey, string> };
+}
+
+/** How a draft looks, for the window and the report preview while the operator edits. */
+export interface ThemePreview {
+  windowTheme: WindowTheme;
+  branding: ReportBranding;
 }
 
 export interface Notice {
@@ -151,6 +178,9 @@ export interface CoreApi {
   deletePreset(id: string): Promise<void>;
   importTheme(text: string): Promise<void>;
   clearTheme(): Promise<void>;
+  editTheme(): Promise<ThemeEditView>;
+  previewTheme(draft: ThemeDraft): Promise<ThemePreview>;
+  saveTheme(draft: ThemeDraft): Promise<void>;
   saveSettings(s: SettingsInput): Promise<void>;
   dismissNotice(id: number): Promise<void>;
 }
@@ -175,6 +205,9 @@ export const CORE_METHODS: (keyof CoreApi)[] = [
   'deletePreset',
   'importTheme',
   'clearTheme',
+  'editTheme',
+  'previewTheme',
+  'saveTheme',
   'saveSettings',
   'dismissNotice'
 ];
@@ -186,6 +219,8 @@ export interface DitBridge {
   onProgress(cb: (jobId: string, progress: Record<string, ItemProgress>) => void): void;
   chooseFolder(title: string): Promise<string | null>;
   chooseThemeFile(): Promise<string | null>;
+  /** Saves the theme in use as a file where the operator chooses. The path, or null if they cancelled. */
+  exportThemeFile(): Promise<string | null>;
   reveal(path: string): Promise<void>;
   openLink(url: string): Promise<void>;
   /** "darwin" or "win32": the window leaves room for the Mac window buttons. */

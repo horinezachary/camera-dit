@@ -127,6 +127,55 @@ describe('AppCore', () => {
     expect(themeCss(null)).toBe('');
   });
 
+  it('edits a theme, previews it without keeping it, and exports it as a file the RCS app reads', async () => {
+    // With no theme, the editor starts a light one from the plain colours.
+    const fresh = await core.editTheme();
+    expect(fresh.draft.dark).toBeNull();
+    expect(fresh.draft.light!.colors).toEqual(fresh.defaults.light);
+    expect(core.themeExport()).toBeNull();
+
+    await core.importTheme(JSON.stringify({ format: 'rcs-theme/2', name: 'Acme', title: 'Acme Live', dark: { colors: { accent: '#3366FF' }, logo: PNG } }));
+    const { draft, defaults } = await core.editTheme();
+    // Every colour is filled in so the editor has something to show.
+    expect(draft.dark!.colors).toEqual({ ...defaults.dark, accent: '#3366FF' });
+    expect(draft.light).toBeNull();
+
+    draft.title = 'Acme Tour';
+    draft.dark!.colors.accent = '#22aa88';
+    draft.light = { colors: { ...defaults.light, accent: '#0055AA' }, logo: null };
+    const p = await core.previewTheme(draft);
+    expect(p.windowTheme.dark!.palette.accent).toBe('#22AA88');
+    expect(p.branding).toMatchObject({ title: 'Acme Tour', colors: { accent: '#0055AA' } });
+    // A preview changes nothing.
+    expect(core.snapshot().settings.windowTheme!.light).toBeNull();
+
+    draft.light.colors.text = 'blue';
+    await expect(core.previewTheme(draft)).rejects.toThrow(/light.colors.text: must be #RRGGBB/);
+    await expect(core.saveTheme(draft)).rejects.toThrow(/light.colors.text/);
+    draft.light.colors.text = '#123';
+    await core.saveTheme(draft);
+    const s = core.snapshot().settings;
+    expect(s.theme).toEqual({ name: 'Acme', title: 'Acme Tour' });
+    expect(s.windowTheme!.light!.palette.text).toBe('#112233');
+
+    // The export is an rcs-theme/2 file that imports back to the same theme, and it survives a restart.
+    const out = core.themeExport()!;
+    expect(out.fileName).toBe('Acme.rcs-theme.json');
+    const file = JSON.parse(out.text);
+    expect(file).toMatchObject({ format: 'rcs-theme/2', name: 'Acme', title: 'Acme Tour', dark: { logo: PNG, colors: { accent: '#22AA88' } }, light: { colors: { accent: '#0055AA', text: '#112233' } } });
+    await core.close();
+    core = await makeCore();
+    expect(core.themeExport()!.text).toBe(out.text);
+    await core.importTheme(out.text);
+    expect(core.themeExport()!.text).toBe(out.text);
+  });
+
+  it('keeps at least one version and turns away a draft that is not a theme', async () => {
+    await expect(core.saveTheme({ name: 'X', title: '', dark: null, light: null })).rejects.toThrow(/needs a "dark" or a "light" version/);
+    await expect(core.saveTheme(null as never)).rejects.toThrow(/needs a "dark" or a "light" version/);
+    expect(core.snapshot().settings.theme).toBeNull();
+  });
+
   it('explains a bad theme file', async () => {
     await expect(core.importTheme('{not json')).rejects.toThrow(/isn't JSON/);
     await expect(core.importTheme(JSON.stringify({ format: 'rcs-theme/2', light: { colors: { accent: 'orange' } } }))).rejects.toThrow(/light.colors.accent: must be #RRGGBB/);

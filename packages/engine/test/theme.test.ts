@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LIGHT_PALETTE, ThemeError, contrast, normalizeHex, parseTheme, reportBranding } from '../src/index.js';
+import { LIGHT_PALETTE, ThemeError, contrast, normalizeHex, parseTheme, reportBranding, themeFile, themeFileName } from '../src/index.js';
 
 // A 1x1 PNG, the smallest real image the logo check accepts.
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
@@ -91,5 +91,23 @@ describe('window theme', () => {
     expect(t.dark!.palette.accentInk).toBe('#FFFFFF');
     const y = windowTheme(parseTheme({ format: 'rcs-theme/2', name: 'Y', title: 'Y', light: { colors: { accent: '#FFE000' } } }))!;
     expect(y.light!.palette.accentInk).toBe('#16191E');
+  });
+});
+
+describe('themeFile', () => {
+  it('writes an rcs-theme/2 file that reads back the same', () => {
+    const t = parseTheme({ format: 'rcs-theme/2', name: 'Acme / Live', title: 'Acme', dark: { colors: { accent: '#3366ff' }, logo: PNG }, light: { colors: { bg: '#fff' } } });
+    const f = themeFile(t);
+    expect(f).toEqual({ format: 'rcs-theme/2', name: 'Acme / Live', title: 'Acme', dark: { colors: { accent: '#3366FF' }, logo: PNG }, light: { colors: { bg: '#FFFFFF' }, logo: null } });
+    expect(parseTheme(JSON.parse(JSON.stringify(f)))).toEqual(t);
+    expect(themeFileName(t)).toBe('Acme  Live.rcs-theme.json');
+  });
+
+  it('writes a logo both versions share once, as the RCS app does', () => {
+    const t = parseTheme({ format: 'rcs-theme/2', name: 'A', title: '', logo: PNG, dark: { colors: {} }, light: { colors: {} } });
+    const f = themeFile(t);
+    expect(f.logo).toBe(PNG);
+    expect(f.dark).toEqual({ colors: {} });
+    expect(parseTheme(f)).toEqual(t);
   });
 });

@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('dit', {
   onProgress: (cb: (id: string, p: unknown) => void) => ipcRenderer.on('dit:progress', (_e, id, p) => cb(id, p)),
   chooseFolder: (title: string) => ipcRenderer.invoke('dit:chooseFolder', title),
   chooseThemeFile: () => ipcRenderer.invoke('dit:chooseThemeFile'),
+  exportThemeFile: () => ipcRenderer.invoke('dit:exportThemeFile'),
   reveal: (path: string) => ipcRenderer.invoke('dit:reveal', path),
   openLink: (url: string) => ipcRenderer.invoke('dit:openLink', url),
   platform: process.platform

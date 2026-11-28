@@ -110,6 +110,15 @@ app.whenReady().then(async () => {
     if (r.canceled || !r.filePaths[0]) return null;
     return readFile(r.filePaths[0], 'utf8');
   });
+  ipcMain.handle('dit:exportThemeFile', async () => {
+    // The text comes from the core, never from the window, so the window can't write a file of its choosing.
+    const out = core!.themeExport();
+    if (!out) return null;
+    const r = await dialog.showSaveDialog(win!, { title: 'Export the theme', defaultPath: out.fileName, filters: [{ name: 'Theme', extensions: ['json'] }] });
+    if (r.canceled || !r.filePath) return null;
+    await writeFile(r.filePath, out.text);
+    return r.filePath;
+  });
   ipcMain.handle('dit:reveal', (_e, path: string) => shell.showItemInFolder(String(path)));
   ipcMain.handle('dit:openLink', (_e, url: string) => openExternal(String(url)));
 

@@ -802,3 +802,48 @@ table.items tr:last-child td {
 .platform-darwin .topbar .brand {
   padding-left: 64px;
 }
+
+/* ---- theme editor ---- */
+
+.theme-editor {
+  display: grid;
+  gap: 14px;
+}
+
+.theme-versions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+}
+
+.theme-version {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+}
+
+.form.compact {
+  grid-template-columns: 90px 1fr;
+  gap: 6px 10px;
+}
+
+.theme-editor .picker {
+  width: 34px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: none;
+  cursor: pointer;
+}
+
+.theme-editor .hex {
+  width: 90px;
+}
+
+.logo-thumb {
+  max-height: 26px;
+  max-width: 110px;
+  background: var(--surface-2);
+  border-radius: 4px;
+}

@@ -236,3 +236,25 @@ export function windowTheme(theme: CustomTheme | null): WindowTheme | null {
     light: theme.light ? { palette: windowPalette(theme.light.colors, LIGHT_PALETTE, false), logo: theme.light.logo } : null
   };
 }
+
+/**
+ * The theme as an rcs-theme/2 file, to keep, edit elsewhere or load in the Rack Control Surface app. Written the
+ * way that app writes its own, so the file goes both ways: a logo both versions share is written once.
+ */
+export function themeFile(theme: CustomTheme): Record<string, unknown> {
+  const shared = theme.dark && theme.light && theme.dark.logo && theme.dark.logo === theme.light.logo ? theme.dark.logo : null;
+  const version = (v: ThemeVariant) => ({ colors: v.colors, ...(shared ? {} : { logo: v.logo }) });
+  return {
+    format: THEME_FORMAT,
+    name: theme.name,
+    title: theme.title,
+    ...(shared ? { logo: shared } : {}),
+    ...(theme.dark ? { dark: version(theme.dark) } : {}),
+    ...(theme.light ? { light: version(theme.light) } : {})
+  };
+}
+
+/** A file name for the theme: "Acme Live.rcs-theme.json", the name the RCS app gives its downloads. */
+export function themeFileName(theme: CustomTheme): string {
+  return `${theme.name.replace(/[^\w .-]+/g, '').trim() || 'theme'}.rcs-theme.json`;
+}
