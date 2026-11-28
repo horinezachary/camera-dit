@@ -104,6 +104,8 @@ describe('Box', () => {
     };
     await expect(dest.send({ ...f, relPath: 'resume.mov' }, c1)).rejects.toThrow();
     expect(progress).toBeGreaterThanOrEqual(16 * 1024 * 1024);
+    // Chunks already on the wire when the upload stopped can still land; count from after they have.
+    await box.idle();
     const before = box.partPuts;
     const sent = [...box.sessions.values()][0].parts.size;
     const c2 = ctx({ checkpoint: c1.saved[0] });
