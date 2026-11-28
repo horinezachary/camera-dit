@@ -102,7 +102,11 @@ the built-in one for that service. When running from source, the same `DIT_*` en
   sign-in to one. Personal accounts (Outlook.com, personal OneDrive) sign in with **Personal Microsoft account** on
   the Destinations page. They get their own OneDrive but no SharePoint, and the app doesn't ask them for it.
 
-Client secrets and every sign-in are kept encrypted with a key held by the system keychain.
+Client secrets and every sign-in are kept encrypted with a key held by the system keychain. On a Mac the key is the
+Keychain entry "HorineTech Camera DIT Safe Storage". macOS asks for your Mac password before an app it doesn't
+recognise opens that entry: click **Always Allow** and it won't ask again, since every signed release counts as the
+same app. While macOS is asking, the app says what the prompt is for. Early builds used an entry named
+"@dit/app Safe Storage"; the first launch of a newer version moves the sign-ins across, so nobody has to sign in again.
 
 ## Windows
 

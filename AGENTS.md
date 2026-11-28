@@ -30,7 +30,10 @@ Tests that touch media need `ffmpeg` and `ffprobe` on the PATH.
   against hashes taken from the source read.
 - **Read the source once.** Every hash a transfer needs is computed in the same pass.
 - Sign-in tokens live in the OS keychain, never in job files, logs or reports. In the app they are encrypted with
-  Electron's safeStorage (its key is in the macOS Keychain or Windows DPAPI) before they touch disk.
+  Electron's safeStorage (its key is in the macOS Keychain or Windows DPAPI) before they touch disk. The file is
+  `sign-ins.bin`. On macOS the app is named "HorineTech Camera DIT" before startup so the Keychain entry and its
+  prompt carry that name; the data folder stays `@dit/app`, and `src/old-keychain.ts` moves sign-ins from the old
+  `secrets.bin` (saved under "@dit/app Safe Storage") once.
 - The window gets no Node access: it calls the core through the fixed list in `src/shared/api.ts`.
 - Updates never interrupt a transfer: a new version downloads only when no transfer is running or queued, and the
   app restarts into it only when asked (not while a transfer runs) or on quit.

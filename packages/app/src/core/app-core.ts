@@ -224,6 +224,12 @@ export class AppCore extends EventEmitter implements CoreApi {
       await describeFolder(f, basename(f), null, true).then((v) => this.addDrive(v)).catch(() => {});
     }
     this.updates.start();
+    // Not awaited: on a Mac the first read of saved sign-ins can wait on a Keychain prompt, and the window should
+    // open meanwhile so it can say what the prompt is for.
+    void this.refreshSecretFlags().then(
+      () => this.changed(),
+      () => {}
+    );
   }
 
   async close(): Promise<void> {
@@ -335,12 +341,28 @@ export class AppCore extends EventEmitter implements CoreApi {
     }, 250);
   }
 
-  private notice(level: Notice['level'], message: string): void {
+  private notice(level: Notice['level'], message: string): number {
     const id = this.noticeSeq++;
     this.notices = [...this.notices.slice(-49), { id, at: new Date().toISOString(), level, message }];
     this.changed();
     // Good news clears itself; warnings and errors stay until the operator dismisses them.
     if (level === 'info') setTimeout(() => void this.dismissNotice(id), this.opts.infoNoticeMs ?? 12_000).unref?.();
+    return id;
+  }
+
+  private keychainNotice: number | null = null;
+
+  /** Shown while macOS asks for permission to open the saved sign-ins, which can look alarming without a word. */
+  keychainWaiting(waiting: boolean): void {
+    if (this.keychainNotice !== null) void this.dismissNotice(this.keychainNotice);
+    this.keychainNotice = null;
+    if (!waiting) return;
+    this.keychainNotice = this.notice('warning', "Your Mac is asking for permission to open the sign-ins this app saved. Type your Mac login password and click Always Allow, so it won't ask again.");
+  }
+
+  /** Saved sign-ins couldn't be opened, so the operator needs to sign in again. */
+  signInsLost(): void {
+    this.notice('warning', "Your saved sign-ins couldn't be opened, so Box, Google and Microsoft accounts need signing in again under Destinations.");
   }
 
   async dismissNotice(id: number): Promise<void> {
@@ -817,9 +839,7 @@ export class AppCore extends EventEmitter implements CoreApi {
     } catch {
       /* first run */
     }
-    const s = { ...defaults, ...saved, clients: { ...defaults.clients, ...saved.clients } };
-    await this.refreshSecretFlags().catch(() => {});
-    return s;
+    return { ...defaults, ...saved, clients: { ...defaults.clients, ...saved.clients } };
   }
 
   private async saveSettingsFile(): Promise<void> {
