@@ -33,6 +33,7 @@ if (!urls) {
 }
 
 const exe = os === 'win' ? '.exe' : '';
+const tar = process.platform === 'win32' ? join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
 const out = join('vendor', key);
 const work = await mkdtemp(join(tmpdir(), 'dit-ffmpeg-'));
 try {
@@ -43,8 +44,9 @@ try {
     if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
     const zip = join(work, `${i}.zip`);
     await writeFile(zip, Buffer.from(await res.arrayBuffer()));
-    // bsdtar reads zip files on macOS, Windows 10 and later, and most Linux runners.
-    execFileSync('tar', ['-xf', zip, '-C', work]);
+    // bsdtar reads zip files on macOS, Windows 10 and later, and most Linux runners. On Windows the full path is
+    // used, because Git Bash puts its own GNU tar, which can't read zip files, first on the PATH.
+    execFileSync(tar, ['-xf', zip, '-C', work]);
   }
   for (const name of ['ffmpeg', 'ffprobe']) {
     const found = await find(work, `${name}${exe}`);
