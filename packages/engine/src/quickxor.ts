@@ -18,16 +18,20 @@ export class QuickXorHash {
   update(data: Uint8Array): this {
     const size = data.length;
     if (size === 0) return this;
+    // Every byte at the same position modulo 160 lands at the same bit offset, so XOR them together first in one
+    // sequential pass, then fold the 160 results into the ring.
+    const acc = new Uint8Array(WIDTH);
+    for (let j = 0, k = 0; j < size; j++) {
+      acc[k] ^= data[j];
+      if (++k === WIDTH) k = 0;
+    }
     let cell = Math.floor(this.shiftSoFar / 64);
     let offset = this.shiftSoFar % 64;
     const iterations = Math.min(size, WIDTH);
     for (let i = 0; i < iterations; i++) {
       const isLast = cell === CELLS - 1;
       const bitsInCell = isLast ? WIDTH % 64 : 64;
-      // Every byte at the same position modulo 160 lands at the same bit offset, so XOR them first.
-      let xored = 0;
-      for (let j = i; j < size; j += WIDTH) xored ^= data[j];
-      const b = BigInt(xored);
+      const b = BigInt(acc[i]);
       if (offset <= bitsInCell - 8) {
         this.cells[cell] = (this.cells[cell] ^ (b << BigInt(offset))) & MASK64;
       } else {
