@@ -87,8 +87,16 @@ interface StoredSettings {
   manualFolders: string[];
 }
 
+/** Sign-in apps baked into a build, used when Settings leaves a service's client ID blank. */
+export interface BuiltInClients {
+  box?: { clientId: string; secret: string };
+  gdrive?: { clientId: string; secret: string };
+  onedrive?: { clientId: string; tenant?: string };
+}
+
 export interface CoreOptions {
   dataDir: string;
+  builtInClients?: BuiltInClients;
   secrets: SecretStore;
   /** Opens a sign-in page in the operator's browser. */
   openExternal(url: string): Promise<void>;
@@ -239,10 +247,22 @@ export class AppCore extends EventEmitter implements CoreApi {
   private clientView(): ClientSettings {
     const c = this.settings.clients;
     // Whether a secret is stored is checked when settings are saved; the view only needs the ids.
+    const b = this.builtIn;
     return {
       box: { clientId: c.box.clientId, hasSecret: this.hasSecret.box, redirectPort: c.box.redirectPort },
       gdrive: { clientId: c.gdrive.clientId, hasSecret: this.hasSecret.gdrive },
-      onedrive: { clientId: c.onedrive.clientId, tenant: c.onedrive.tenant }
+      onedrive: { clientId: c.onedrive.clientId, tenant: c.onedrive.tenant },
+      builtIn: { box: !!b.box, gdrive: !!b.gdrive, onedrive: !!b.onedrive }
+    };
+  }
+
+  /** The built-in apps that are complete enough to use. */
+  private get builtIn(): BuiltInClients {
+    const b = this.opts.builtInClients ?? {};
+    return {
+      box: b.box?.clientId && b.box.secret ? b.box : undefined,
+      gdrive: b.gdrive?.clientId && b.gdrive.secret ? b.gdrive : undefined,
+      onedrive: b.onedrive?.clientId ? b.onedrive : undefined
     };
   }
 
@@ -432,12 +452,16 @@ export class AppCore extends EventEmitter implements CoreApi {
 
   private provider(kind: CloudKind): OAuthProvider {
     const c = this.settings.clients;
+    const b = this.builtIn;
+    // A client ID typed in Settings wins; otherwise the app built into this release is used.
     const base =
       kind === 'box'
-        ? boxOAuth(c.box.clientId, '')
+        ? boxOAuth(c.box.clientId || b.box?.clientId || '', '')
         : kind === 'gdrive'
-          ? googleOAuth(c.gdrive.clientId)
-          : microsoftOAuth(c.onedrive.clientId, c.onedrive.tenant || 'organizations');
+          ? googleOAuth(c.gdrive.clientId || b.gdrive?.clientId || '')
+          : c.onedrive.clientId
+            ? microsoftOAuth(c.onedrive.clientId, c.onedrive.tenant || 'organizations')
+            : microsoftOAuth(b.onedrive?.clientId ?? '', b.onedrive?.tenant || c.onedrive.tenant || 'organizations');
     if (!base.clientId) throw new Error(`Add the ${KIND_NAMES[kind]} app's client ID in Settings first.`);
     return this.opts.providers?.[kind]?.(base) ?? base;
   }
@@ -446,6 +470,8 @@ export class AppCore extends EventEmitter implements CoreApi {
   private async providerWithSecret(kind: CloudKind): Promise<OAuthProvider> {
     const p = this.provider(kind);
     if (kind === 'onedrive') return p;
+    // The built-in secret only ever goes with the built-in client ID, never with one typed in Settings.
+    if (!this.settings.clients[kind].clientId) return { ...p, clientSecret: this.builtIn[kind]?.secret };
     const secret = await this.opts.secrets.get(`client:${kind}`);
     return { ...p, clientSecret: secret ?? p.clientSecret ?? undefined };
   }

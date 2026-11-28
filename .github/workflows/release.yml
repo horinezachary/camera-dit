@@ -49,6 +49,13 @@ jobs:
           fi
           npm run dist -- "${args[@]}"
         env:
+          # Sign-in apps built into the app. Each is optional; a service without one asks for it in Settings.
+          DIT_BOX_CLIENT_ID: ${{ secrets.DIT_BOX_CLIENT_ID }}
+          DIT_BOX_CLIENT_SECRET: ${{ secrets.DIT_BOX_CLIENT_SECRET }}
+          DIT_GOOGLE_CLIENT_ID: ${{ secrets.DIT_GOOGLE_CLIENT_ID }}
+          DIT_GOOGLE_CLIENT_SECRET: ${{ secrets.DIT_GOOGLE_CLIENT_SECRET }}
+          DIT_MICROSOFT_CLIENT_ID: ${{ secrets.DIT_MICROSOFT_CLIENT_ID }}
+          DIT_MICROSOFT_TENANT: ${{ secrets.DIT_MICROSOFT_TENANT }}
           # Windows: Azure Trusted Signing. The secrets are an Entra app allowed to sign; the variables name the
           # signing account and certificate profile.
           AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}

@@ -136,6 +136,49 @@ describe('AppCore', () => {
   });
 });
 
+describe('built-in sign-in apps', () => {
+  /** Signs in to Box through a stand-in token server and returns the client ID and secret the app sent. */
+  async function signInSends(c: AppCore): Promise<{ clientId: string | null; secret: string | null }> {
+    let body = '';
+    const server = createServer((req, res) => {
+      req.on('data', (d) => (body += d));
+      req.on('end', () => res.writeHead(400).end('{}'));
+    });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
+    (c as unknown as { opts: { providers: unknown } }).opts.providers = { box: (p: OAuthProvider) => ({ ...p, tokenUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}/token` }) };
+    let clientId: string | null = null;
+    (c as unknown as { opts: { openExternal: (u: string) => Promise<void> } }).opts.openExternal = async (url) => {
+      const u = new URL(url);
+      clientId = u.searchParams.get('client_id');
+      const back = new URL(u.searchParams.get('redirect_uri')!);
+      back.searchParams.set('code', 'c');
+      back.searchParams.set('state', u.searchParams.get('state')!);
+      setTimeout(() => void fetch(back).catch(() => {}), 0);
+    };
+    await c.signIn('box').catch(() => {});
+    server.close();
+    return { clientId, secret: new URLSearchParams(body).get('client_secret') };
+  }
+
+  it('uses the app built into the release until Settings names another, and never mixes their secrets', async () => {
+    await core.close();
+    core = await makeCore({ builtInClients: { box: { clientId: 'built-id', secret: 'built-secret' }, onedrive: { clientId: 'ms-id' } } });
+    expect(core.snapshot().settings.clients.builtIn).toEqual({ box: true, gdrive: false, onedrive: true });
+    expect(await signInSends(core)).toEqual({ clientId: 'built-id', secret: 'built-secret' });
+
+    await core.saveSettings({ clients: { box: { clientId: 'own-id' } } });
+    expect(await signInSends(core)).toEqual({ clientId: 'own-id', secret: null });
+    await core.saveSettings({ clients: { box: { secret: 'own-secret' } } });
+    expect(await signInSends(core)).toEqual({ clientId: 'own-id', secret: 'own-secret' });
+    // Built-in secrets never land in the settings file.
+    expect(await readFile(join(dir, 'data', 'settings.json'), 'utf8')).not.toContain('built-secret');
+  });
+
+  it('still asks for app details when the build has none', async () => {
+    await expect(core.signIn('gdrive')).rejects.toThrow(/Add the Google app's client ID in Settings/);
+  });
+});
+
 describe('browser sign-in', () => {
   it('opens the sign-in page, takes the code from the redirect and exchanges it', async () => {
     let tokenBody = '';

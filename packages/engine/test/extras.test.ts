@@ -275,7 +275,8 @@ describe('proxy names and failures', () => {
     await r.stop();
     const err = done.items[0].deliveries.raid.proxyError!;
     expect(err).toContain('the staging folder');
-    expect(err).toContain('RAID/Keynote.mov');
+    // The folder destination is called by its name (with the separator this system uses after it).
+    expect(err).toMatch(/RAID[\\/]Keynote\.mov/);
     expect(err).not.toContain(dir);
     expect(warnings.join('\n')).not.toContain(dir);
     const report = (await readdir(join(dir, 'raid'))).find((n) => n.endsWith('.html'))!;
