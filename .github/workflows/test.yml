@@ -31,14 +31,13 @@ jobs:
       - if: runner.os == 'Windows' && runner.environment == 'github-hosted'
         run: choco install ffmpeg -y --no-progress
       # The self-hosted runner has no package manager, so it fetches the same static build the installer bundles
-      # and points the tests at it.
+      # and puts it on the PATH, where the tests' clip helpers look for it.
       - if: runner.os == 'Windows' && runner.environment == 'self-hosted'
         shell: bash
         working-directory: packages/app
         run: |
           node scripts/fetch-ffmpeg.mjs win x64
-          echo "DIT_FFMPEG=$(cygpath -w "$PWD/vendor/win-x64/ffmpeg.exe")" >> "$GITHUB_ENV"
-          echo "DIT_FFPROBE=$(cygpath -w "$PWD/vendor/win-x64/ffprobe.exe")" >> "$GITHUB_ENV"
+          cygpath -w "$PWD/vendor/win-x64" >> "$GITHUB_PATH"
       # Tests never open a window, so the Electron binary download is skipped.
       - run: npm ci
         env:
