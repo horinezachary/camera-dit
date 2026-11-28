@@ -23,3 +23,10 @@ carries on from there, including after a restart. Each file is checked against t
 
 Google takes at most 750 GB a day from one account, across all drives. The app counts what each account has sent
 and warns before a transfer that would go over; uploads made outside the app aren't counted.
+
+## OneDrive and SharePoint
+
+Sign in with a work or school Microsoft account, then pick your OneDrive or a SharePoint site's library and a
+folder. Large files go up in fragments of about 50 MiB, in order; after a dropped connection or a restart the upload
+asks Microsoft which part it still needs and carries on. Each file is checked against the QuickXorHash Microsoft
+stores for it. OneDrive and SharePoint take files up to 250 GB, so anything bigger is split into playable parts.
