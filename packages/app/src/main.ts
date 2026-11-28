@@ -10,6 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { setToolPaths } from '@dit/engine';
 import { AppCore } from './core/app-core.js';
 import { EncryptedFileSecretStore } from './core/secrets.js';
+import { electronUpdateDriver } from './updater.js';
 import { CORE_METHODS, type CoreApi } from './shared/api.js';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -90,7 +91,12 @@ app.whenReady().then(async () => {
       decrypt: async (b) => (await safeStorage.decryptStringAsync(b)).result
     }),
     openExternal,
-    pdf: printToPdf
+    pdf: printToPdf,
+    updates: await electronUpdateDriver(async () => {
+      // Installing quits the app; stop transfers at a checkpoint first, as any quit does, without asking twice.
+      quitting = true;
+      await core!.close();
+    })
   });
 
   // The window can open before the core has loaded its settings and jobs; calls wait for it.

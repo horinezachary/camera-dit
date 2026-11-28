@@ -1,10 +1,13 @@
 name: release
 # Builds the installers: DMG and zip for Apple silicon and Intel Macs, and an NSIS installer for Windows, each with
-# its own ffmpeg and ffprobe. Run it by hand from the Actions tab, or push a tag like v0.1.0.
+# its own ffmpeg and ffprobe. Run it by hand from the Actions tab to get the installers as workflow artifacts, or
+# push a tag like v0.2.0 to publish a GitHub Release: the tag is the version, and installed copies update from it.
 on:
   workflow_dispatch:
   push:
     tags: ["v*"]
+permissions:
+  contents: read
 jobs:
   build:
     strategy:
@@ -37,6 +40,10 @@ jobs:
         working-directory: packages/app
         run: |
           args=(${{ matrix.target }})
+          # A tag sets the version the app reports and the update feed compares against; package.json stays put.
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            args+=("-c.extraMetadata.version=${GITHUB_REF_NAME#v}")
+          fi
           # Windows installers are signed with Azure Trusted Signing once its settings exist; until then they are
           # unsigned, so the build works either way.
           if [ "${{ matrix.target }}" = "--win" ] && [ -n "$AZURE_CLIENT_ID" ]; then
@@ -75,8 +82,34 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: camera-dit-${{ runner.os }}
+          # latest*.yml and the blockmaps are the update feed: what installed copies read to find and fetch a version.
           path: |
             packages/app/release/*.dmg
             packages/app/release/*.zip
             packages/app/release/*.exe
+            packages/app/release/*.blockmap
+            packages/app/release/latest*.yml
           if-no-files-found: error
+
+  # One release for both builds, made only once both have finished, so an installed copy never finds a release
+  # whose files aren't all there yet.
+  publish:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -l dist
+          test -f dist/latest.yml && test -f dist/latest-mac.yml
+          # A tag like v0.3.0-beta.1 is a pre-release: installed copies skip it, and testers download it by hand.
+          pre=(); case "$GITHUB_REF_NAME" in *-*) pre=(--prerelease) ;; esac
+          gh release create "$GITHUB_REF_NAME" dist/* "${pre[@]}" --repo "$GITHUB_REPOSITORY" --title "camera-dit ${GITHUB_REF_NAME#v}" --generate-notes --verify-tag

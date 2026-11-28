@@ -6,6 +6,7 @@ import { drivesView } from './drives.js';
 import { queueView } from './queue.js';
 import { settingsView } from './settings.js';
 import { applyTheme, themeLogos } from './theme.js';
+import { updatePill } from './updates.js';
 import { call, onRender, setProgress, setState, state, ui, type Tab } from './store.js';
 
 const TABS: { tab: Tab; name: string }[] = [
@@ -50,7 +51,8 @@ function render(): void {
           t.tab === 'queue' && active ? h('span', { class: 'count' }, active) : null
         )
       )
-    )
+    ),
+    updatePill()
   );
   const view = ui.tab === 'drives' ? drivesView() : ui.tab === 'queue' ? queueView() : ui.tab === 'destinations' ? destinationsView() : settingsView();
   const notices = h(

@@ -5,6 +5,6 @@
     "outDir": "dist",
     "types": ["node"]
   },
-  "include": ["src/core", "src/shared", "src/main.ts", "src/preload.cts"],
+  "include": ["src/core", "src/shared", "src/main.ts", "src/updater.ts", "src/preload.cts"],
   "references": [{ "path": "../engine" }]
 }
