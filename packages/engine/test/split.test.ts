@@ -41,7 +41,9 @@ async function itemFor(path: string): Promise<JobItem> {
 /** Video frames in a file, counted packet by packet. A container's duration can run a little long when its last
  * audio packet ends after its last picture, so it isn't used for this. */
 function videoFrames(path: string): number {
-  return Number(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-count_packets', '-show_entries', 'stream=nb_read_packets', '-of', 'csv=p=0', path]).toString().trim());
+  // JSON, because newer ffprobe builds lay out CSV for this differently.
+  const out = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-count_packets', '-show_entries', 'stream=nb_read_packets', '-of', 'json', path]).toString());
+  return Number(out.streams[0].nb_read_packets);
 }
 
 /** Decodes the whole file; ffmpeg prints nothing when every frame decodes. */
