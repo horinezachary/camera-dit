@@ -15,7 +15,7 @@ project's design doc, "Show Record Transfer Tool: Design".
 | `npm run dist -w @dit/app -- --mac` | Builds installers into `packages/app/release` (`--win` for Windows). Run `node scripts/fetch-ffmpeg.mjs` in `packages/app` first so ffmpeg is bundled |
 | `git tag v0.2.0 && git push origin v0.2.0` | Releases a version: the release workflow publishes installers and the update feed to GitHub Releases |
 
-Tests that touch media need `ffmpeg` and `ffprobe` on the PATH, or `DIT_FFMPEG` and `DIT_FFPROBE` set to them.
+Tests that touch media need `ffmpeg` and `ffprobe` on the PATH.
 
 ## Packages
 
