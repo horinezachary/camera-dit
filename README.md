@@ -128,7 +128,7 @@ works out the next version from the PR title and commit messages since the last 
 
 | Message | Bump |
 | --- | --- |
-| `feat!: ...`, `fix(scope)!: ...`, or `BREAKING CHANGE` anywhere | Major: 1.4.2 → 2.0.0 |
+| `feat!: ...`, `fix(scope)!: ...`, or a line starting `BREAKING CHANGE:` | Major: 1.4.2 → 2.0.0 |
 | `feat: ...` or `feat(scope): ...` | Minor: 1.4.2 → 1.5.0 |
 | Anything else (`fix:`, `docs:` ...) | Patch: 1.4.2 → 1.4.3 |
 
