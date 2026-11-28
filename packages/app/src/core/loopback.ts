@@ -14,7 +14,7 @@ export interface LoopbackOptions {
   fetchFn?: typeof fetch;
 }
 
-const page = (title: string, body: string) =>
+export const replyPage = (title: string, body: string) =>
   `<!doctype html><meta charset="utf-8"><title>${title}</title><body style="font:16px -apple-system,Arial,sans-serif;margin:15vh auto;max-width:28em;text-align:center"><h2>${title}</h2><p>${body}</p></body>`;
 
 export async function browserSignIn(provider: OAuthProvider, open: (url: string) => Promise<void>, opts: LoopbackOptions = {}): Promise<TokenSet> {
@@ -33,7 +33,7 @@ export async function browserSignIn(provider: OAuthProvider, open: (url: string)
           return;
         }
         const fail = (msg: string) => {
-          res.writeHead(400, { 'content-type': 'text/html; charset=utf-8' }).end(page('Sign-in did not finish', msg));
+          res.writeHead(400, { 'content-type': 'text/html; charset=utf-8' }).end(replyPage('Sign-in did not finish', msg));
           clearTimeout(timer);
           reject(new Error(`${provider.name} sign-in: ${msg}`));
         };
@@ -44,7 +44,7 @@ export async function browserSignIn(provider: OAuthProvider, open: (url: string)
         if (!code) return fail('No sign-in code came back.');
         exchangeCode(provider, code, redirectUri, req.verifier, opts.fetchFn).then(
           (t) => {
-            res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(page(`Signed in to ${provider.name}`, 'You can close this tab and go back to camera-dit.'));
+            res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(replyPage(`Signed in to ${provider.name}`, 'You can close this tab and go back to camera-dit.'));
             clearTimeout(timer);
             resolve(t);
           },

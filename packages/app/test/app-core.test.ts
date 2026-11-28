@@ -229,7 +229,7 @@ describe('built-in sign-in apps', () => {
   it('uses the app built into the release until Settings names another, and never mixes their secrets', async () => {
     await core.close();
     core = await makeCore({ builtInClients: { box: { clientId: 'built-id', secret: 'built-secret' }, onedrive: { clientId: 'ms-id' } } });
-    expect(core.snapshot().settings.clients.builtIn).toEqual({ box: true, gdrive: false, onedrive: true });
+    expect(core.snapshot().settings.clients.builtIn).toEqual({ box: true, gdrive: false, gdriveApiKey: false, onedrive: true });
     expect(await signInSends(core)).toEqual({ clientId: 'built-id', secret: 'built-secret' });
 
     await core.saveSettings({ clients: { box: { clientId: 'own-id' } } });

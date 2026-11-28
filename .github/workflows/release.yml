@@ -54,6 +54,7 @@ jobs:
           DIT_BOX_CLIENT_SECRET: ${{ secrets.DIT_BOX_CLIENT_SECRET }}
           DIT_GOOGLE_CLIENT_ID: ${{ secrets.DIT_GOOGLE_CLIENT_ID }}
           DIT_GOOGLE_CLIENT_SECRET: ${{ secrets.DIT_GOOGLE_CLIENT_SECRET }}
+          DIT_GOOGLE_API_KEY: ${{ secrets.DIT_GOOGLE_API_KEY }}
           DIT_MICROSOFT_CLIENT_ID: ${{ secrets.DIT_MICROSOFT_CLIENT_ID }}
           DIT_MICROSOFT_TENANT: ${{ secrets.DIT_MICROSOFT_TENANT }}
           # Windows: Azure Trusted Signing. The secrets are an Entra app allowed to sign; the variables name the

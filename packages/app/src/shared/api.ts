@@ -52,10 +52,10 @@ export interface JobView extends Job {
 
 export interface ClientSettings {
   box: { clientId: string; hasSecret: boolean; redirectPort: number };
-  gdrive: { clientId: string; hasSecret: boolean };
+  gdrive: { clientId: string; hasSecret: boolean; apiKey: string };
   onedrive: { clientId: string; tenant: string };
   /** Services this build has a sign-in app for, used while the client ID above is blank. */
-  builtIn: { box: boolean; gdrive: boolean; onedrive: boolean };
+  builtIn: { box: boolean; gdrive: boolean; gdriveApiKey: boolean; onedrive: boolean };
 }
 
 export interface SettingsView {
@@ -152,7 +152,7 @@ export interface SettingsInput {
   sourceCheck?: boolean;
   clients?: {
     box?: { clientId?: string; secret?: string; redirectPort?: number };
-    gdrive?: { clientId?: string; secret?: string };
+    gdrive?: { clientId?: string; secret?: string; apiKey?: string };
     onedrive?: { clientId?: string; tenant?: string };
   };
 }
@@ -174,6 +174,8 @@ export interface CoreApi {
   signIn(kind: CloudKind): Promise<AccountView>;
   signOut(accountKey: string): Promise<void>;
   browse(accountKey: string, ref: string | null): Promise<BrowseEntry[]>;
+  /** Opens Google's folder picker in the browser. Null if no folder was chosen. */
+  pickGoogleFolder(accountKey: string): Promise<BrowseEntry | null>;
   savePreset(p: PresetInput): Promise<PresetView>;
   deletePreset(id: string): Promise<void>;
   importTheme(text: string): Promise<void>;
@@ -201,6 +203,7 @@ export const CORE_METHODS: (keyof CoreApi)[] = [
   'signIn',
   'signOut',
   'browse',
+  'pickGoogleFolder',
   'savePreset',
   'deletePreset',
   'importTheme',

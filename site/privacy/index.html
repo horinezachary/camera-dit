@@ -74,14 +74,15 @@
     </ul>
 
     <h3>Google Drive</h3>
-    <p>The app asks for the Google Drive scope <code>https://www.googleapis.com/auth/drive</code>. It needs this broad scope because a narrower one cannot see the existing folders on a client's shared drive, which is where deliveries usually go. With it, the app will only:</p>
+    <p>The app asks only for the Google Drive scope <code>https://www.googleapis.com/auth/drive.file</code>. With it, the app can reach only the folder you choose in Google's own folder picker and the folders and files the app makes there. It cannot see, open or list anything else in your Google Drive. With that access the app will only:</p>
     <ul>
       <li>Read your name and email address, to label the account.</li>
-      <li>List the shared drives you belong to and the folders in them, so you can pick a destination, and make the sub-folders a delivery needs.</li>
+      <li>Read the name and shared drive of the folder you picked, and make the sub-folders a delivery needs inside it.</li>
       <li>Upload the files you send, and read back the checksum Google stores for each one to confirm it arrived intact.</li>
-      <li>Replace a small file the app itself delivers, such as a transfer report or hash list, when a later delivery to the same folder updates it.</li>
+      <li>Replace a small file the app itself delivered, such as a transfer report or hash list, when a later delivery to the same folder updates it.</li>
     </ul>
-    <p>The app does not download, open, read the contents of, share, move or delete any other file in your Google Drive.</p>
+    <p>To show Google's folder picker, the app opens a page on this website in your browser and passes it a short-lived access token in the part of the address that browsers never send to a server. The page runs Google's picker in your browser, sends the chosen folder's name and ID back to the app on your computer, and stores nothing.</p>
+    <p>The app does not download, share, move or delete any file in your Google Drive.</p>
     <p>HorineTech Camera DIT's use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. Data from Google APIs is used only to provide the delivery features described here, is not transferred to anyone else, is not used for advertising, is not read by any person, and is not used to develop or train AI or machine learning models.</p>
 
     <h3>Microsoft OneDrive and SharePoint</h3>
@@ -95,7 +96,7 @@
 
     <h3>What the app never does with your cloud accounts</h3>
     <ul>
-      <li>It never sends your tokens, files or account details to HorineTech or any third party.</li>
+      <li>It never sends your tokens, files or account details to HorineTech or any third party. The folder picker page runs in your own browser and talks only to Google.</li>
       <li>It never deletes, moves or shares your files, and never overwrites a recording: if a different file with the same name is already in the destination, the transfer stops and asks you to rename or remove it.</li>
       <li>It never downloads the contents of your files.</li>
     </ul>

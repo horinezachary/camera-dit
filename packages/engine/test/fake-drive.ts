@@ -52,6 +52,8 @@ export class FakeDrive {
   chunkPuts = 0;
   statusQueries = 0;
   canAdd = true;
+  /** Files drive.file can't reach, as when a folder was never picked. */
+  hidden = new Set<string>();
   private seq = 1;
 
   async start(): Promise<void> {
@@ -155,9 +157,12 @@ export class FakeDrive {
       return { status: 200, body: { id: n.id } };
     }
     if ((m = /^\/drive\/v3\/files\/(\w+)$/.exec(p)) && req.method === 'GET') {
+      // A shared drive's root answers as a folder whose id is the drive's.
+      if (m[1] === 'D1') return { status: 200, body: { id: 'D1', name: 'Client Shared Drive', driveId: 'D1', mimeType: 'application/vnd.google-apps.folder', capabilities: { canAddChildren: this.canAdd } } };
+      if (this.hidden.has(m[1])) return this.err(404, 'notFound');
       const n = this.nodes.get(m[1]);
       if (!n) return this.err(404, 'notFound');
-      return { status: 200, body: { ...this.json(n, true), capabilities: { canAddChildren: this.canAdd } } };
+      return { status: 200, body: { ...this.json(n, true), driveId: 'D1', ...(n.folder ? { mimeType: 'application/vnd.google-apps.folder' } : {}), capabilities: { canAddChildren: this.canAdd } } };
     }
     if ((m = /^\/upload\/drive\/v3\/files\/(\w+)$/.exec(p)) && req.method === 'PATCH') {
       const n = this.nodes.get(m[1])!;

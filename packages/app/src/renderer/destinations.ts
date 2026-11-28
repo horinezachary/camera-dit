@@ -142,9 +142,31 @@ function editor(ed: EditorState, accounts: AccountView[]): HTMLElement {
     // Box needs parts of 100 GB or less, so splitting is switched on for it.
     m.split = k === 'box' || k === 'onedrive';
     inp.partGB = k === 'box' ? 100 : null;
-    if (k !== 'folder') void load(ed, null);
+    if (k !== 'folder' && k !== 'gdrive') void load(ed, null);
     rerender();
   };
+
+  // Google: the app's drive.file sign-in only reaches folders chosen in Google's own picker, which opens in the browser.
+  const pickGoogle = async () => {
+    if (!ed.accountKey) return;
+    ed.loading = true;
+    ed.error = null;
+    rerender();
+    try {
+      const f = await call('pickGoogleFolder', ed.accountKey);
+      if (f) {
+        inp.ref = f.ref;
+        inp.accountKey = ed.accountKey;
+        inp.where = f.name;
+        if (!inp.name) inp.name = `Google: ${f.name}`;
+      }
+    } catch (e) {
+      ed.error = message(e);
+    }
+    ed.loading = false;
+    rerender();
+  };
+  const google = inp.kind === 'gdrive';
 
   const location = !cloud
     ? h(
@@ -175,7 +197,8 @@ function editor(ed: EditorState, accounts: AccountView[]): HTMLElement {
                   onchange: (e: Event) => {
                     ed.accountKey = (e.target as HTMLSelectElement).value;
                     ed.trail = [];
-                    void load(ed, null);
+                    if (google) inp.ref = undefined;
+                    else void load(ed, null);
                   }
                 },
                 kindAccounts.map((a) => h('option', { value: a.key, selected: a.key === ed.accountKey }, a.label))
@@ -189,15 +212,24 @@ function editor(ed: EditorState, accounts: AccountView[]): HTMLElement {
                 if (a) {
                   ed.accountKey = a.key;
                   ed.trail = [];
-                  void load(ed, null);
+                  if (!google) void load(ed, null);
+                  rerender();
                 }
               }
             },
             kindAccounts.length ? 'Another account…' : 'Sign in…'
           ),
-          !isNew && !ed.entries && ed.accountKey ? h('button', { onclick: () => void load(ed, null) }, 'Change folder…') : null
+          !google && !isNew && !ed.entries && ed.accountKey ? h('button', { onclick: () => void load(ed, null) }, 'Change folder…') : null
         ),
-        ed.accountKey && ed.entries
+        google && ed.accountKey
+          ? h(
+              'div',
+              { class: 'row' },
+              h('button', { class: inp.ref ? '' : 'primary', disabled: ed.loading, onclick: () => void pickGoogle() }, ed.loading ? 'Waiting for the browser…' : inp.ref || !isNew ? 'Choose another folder…' : 'Choose folder in Google…'),
+              h('span', { class: 'muted small' }, inp.ref ? inp.where : isNew ? "Opens Google's folder picker in your browser." : 'Unchanged')
+            )
+          : null,
+        !google && ed.accountKey && ed.entries
           ? h(
               'div',
               { class: 'browser', 'data-scroll': 'browser' },
@@ -210,7 +242,7 @@ function editor(ed: EditorState, accounts: AccountView[]): HTMLElement {
               ed.loading ? h('div', { class: 'entry muted' }, 'Loading…') : ed.entries.length ? ed.entries.map((en) => h('div', { class: 'entry', onclick: () => (ed.trail.push({ ref: en.ref, name: en.name, selectable: en.selectable }), void load(ed, en.ref)) }, h('span', null, en.kind === 'site' ? '🌐' : en.kind === 'folder' ? '📁' : '🗄'), en.name)) : h('div', { class: 'entry muted' }, 'No folders here.')
             )
           : null,
-        here?.selectable
+        !google && here?.selectable
           ? h(
               'div',
               { class: 'row' },

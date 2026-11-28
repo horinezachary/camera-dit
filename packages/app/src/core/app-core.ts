@@ -31,6 +31,7 @@ import {
   effectivePartBytes,
   gdrivePreset,
   googleOAuth,
+  googleProjectNumber,
   jobFromRecordings,
   microsoftOAuth,
   onedrivePreset,
@@ -84,13 +85,14 @@ import type {
   ThemePreview
 } from '../shared/api.js';
 import { browserSignIn } from './loopback.js';
+import { GOOGLE_PICKER_URL, pickGoogleFolder } from './picker.js';
 
 interface StoredSettings {
   operator: string;
   stagingDir: string;
   sourceCheck: boolean;
   theme: CustomTheme | null;
-  clients: { box: { clientId: string; redirectPort: number }; gdrive: { clientId: string }; onedrive: { clientId: string; tenant: string } };
+  clients: { box: { clientId: string; redirectPort: number }; gdrive: { clientId: string; apiKey?: string }; onedrive: { clientId: string; tenant: string } };
   presets: DestinationPreset[];
   accounts: AccountView[];
   manualFolders: string[];
@@ -99,7 +101,8 @@ interface StoredSettings {
 /** Sign-in apps baked into a build, used when Settings leaves a service's client ID blank. */
 export interface BuiltInClients {
   box?: { clientId: string; secret: string };
-  gdrive?: { clientId: string; secret: string };
+  /** apiKey is the browser key Google's folder picker needs; it is not a secret. */
+  gdrive?: { clientId: string; secret: string; apiKey?: string };
   onedrive?: { clientId: string; tenant?: string };
 }
 
@@ -120,6 +123,8 @@ export interface CoreOptions {
   providers?: Partial<Record<CloudKind, (p: OAuthProvider) => OAuthProvider>>;
   clientOptions?: { box?: BoxOptions; gdrive?: GoogleDriveOptions; onedrive?: GraphOptions };
   fetchFn?: typeof fetch;
+  /** Test hook: another address for Google's folder picker page. */
+  googlePickerUrl?: string;
   /** How long a good-news notice stays up. */
   infoNoticeMs?: number;
 }
@@ -260,9 +265,9 @@ export class AppCore extends EventEmitter implements CoreApi {
     const b = this.builtIn;
     return {
       box: { clientId: c.box.clientId, hasSecret: this.hasSecret.box, redirectPort: c.box.redirectPort },
-      gdrive: { clientId: c.gdrive.clientId, hasSecret: this.hasSecret.gdrive },
+      gdrive: { clientId: c.gdrive.clientId, hasSecret: this.hasSecret.gdrive, apiKey: c.gdrive.apiKey ?? '' },
       onedrive: { clientId: c.onedrive.clientId, tenant: c.onedrive.tenant },
-      builtIn: { box: !!b.box, gdrive: !!b.gdrive, onedrive: !!b.onedrive }
+      builtIn: { box: !!b.box, gdrive: !!b.gdrive, gdriveApiKey: !!this.opts.builtInClients?.gdrive?.apiKey, onedrive: !!b.onedrive }
     };
   }
 
@@ -596,11 +601,8 @@ export class AppCore extends EventEmitter implements CoreApi {
       const items = await c.list(at?.f ?? '0');
       return items.filter((i) => i.type === 'folder').map((i) => entry({ f: i.id }, i.name, 'folder'));
     }
-    if (kind === 'gdrive') {
-      const c = this.client('gdrive', accountKey) as GoogleDriveClient;
-      if (!at) return (await c.drives()).map((d) => entry({ d: d.id, f: d.id }, d.name, 'drive'));
-      return (await c.children(at.d!, at.f!, { folders: true })).map((f) => entry({ d: at.d, f: f.id }, f.name, 'folder'));
-    }
+    // Google folders are chosen with pickGoogleFolder: the app's drive.file sign-in can't list a shared drive.
+    if (kind === 'gdrive') throw new Error("Choose Google folders with Google's folder picker.");
     const c = this.client('onedrive', accountKey) as GraphClient;
     if (!at) {
       const mine = await c.myDrive().catch(() => null);
@@ -609,6 +611,28 @@ export class AppCore extends EventEmitter implements CoreApi {
     }
     if (at.s) return (await c.siteDrives(at.s)).map((d) => entry({ d: d.id, f: 'root' }, d.name, 'library'));
     return (await c.folders(at.d!, at.f!)).map((f) => entry({ d: at.d, f: f.id }, f.name, 'folder'));
+  }
+
+  /**
+   * Opens Google's folder picker in the browser for one account. Returns the folder as a browse entry to save in a
+   * preset, or null if the operator closed the picker without choosing.
+   */
+  async pickGoogleFolder(accountKey: string): Promise<BrowseEntry | null> {
+    const c = this.settings.clients.gdrive;
+    const b = this.opts.builtInClients?.gdrive;
+    // The key and project go with the client ID in use: Settings' own, or the built-in app's.
+    const apiKey = c.clientId ? c.apiKey : b?.apiKey;
+    const clientId = c.clientId || b?.clientId || '';
+    const appId = googleProjectNumber(clientId);
+    if (!apiKey) throw new Error("Add the Google app's API key in Settings first. Google's folder picker needs it.");
+    if (!appId) throw new Error("The Google client ID in Settings doesn't look like one (it should start with the project number).");
+    const client = this.client('gdrive', accountKey) as GoogleDriveClient;
+    const picked = await pickGoogleFolder({ pageUrl: this.opts.googlePickerUrl ?? GOOGLE_PICKER_URL, accessToken: await client.tokens.token(), apiKey, appId }, this.opts.openExternal);
+    if (!picked) return null;
+    const f = await client.folder(picked.id);
+    if (!f.driveId) throw new Error(`"${f.name}" is in My Drive. Choose a folder on the client's shared drive.`);
+    if (f.capabilities?.canAddChildren === false) throw new Error(`This Google account can't add files to "${f.name}". Ask for Contributor access or higher.`);
+    return { ref: JSON.stringify({ d: f.driveId, f: f.id }), name: f.name, kind: 'folder', selectable: true };
   }
 
   async savePreset(input: PresetInput): Promise<PresetView> {
@@ -720,6 +744,7 @@ export class AppCore extends EventEmitter implements CoreApi {
     if (c?.gdrive) {
       if (c.gdrive.clientId !== undefined) this.settings.clients.gdrive.clientId = c.gdrive.clientId.trim();
       if (c.gdrive.secret) await this.opts.secrets.set('client:gdrive', c.gdrive.secret.trim());
+      if (c.gdrive.apiKey !== undefined) this.settings.clients.gdrive.apiKey = c.gdrive.apiKey.trim();
     }
     if (c?.onedrive) {
       if (c.onedrive.clientId !== undefined) this.settings.clients.onedrive.clientId = c.onedrive.clientId.trim();

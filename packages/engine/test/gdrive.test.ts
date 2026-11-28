@@ -16,6 +16,7 @@ import {
   describeFolder,
   destinationWarnings,
   gdrivePreset,
+  googleProjectNumber,
   googleOAuth,
   jobFromRecordings,
   scanVolume,
@@ -68,7 +69,7 @@ describe('Google Shared Drive', () => {
     const r = buildAuthorizeUrl(googleOAuth('cid'), 'http://127.0.0.1:5555/cb');
     const u = new URL(r.url);
     expect(u.searchParams.get('access_type')).toBe('offline');
-    expect(u.searchParams.get('scope')).toBe('https://www.googleapis.com/auth/drive');
+    expect(u.searchParams.get('scope')).toBe('https://www.googleapis.com/auth/drive.file');
     expect(u.searchParams.get('code_challenge_method')).toBe('S256');
     expect(r.verifier).toBeTruthy();
   });
@@ -83,6 +84,22 @@ describe('Google Shared Drive', () => {
     await dest.prepare();
     g.canAdd = false;
     await expect(dest.prepare()).rejects.toThrow(/can't add files to "Show Deliveries"/);
+  });
+
+  it('asks for the folder to be chosen again when drive.file cannot reach it', async () => {
+    g.hidden.add('F1');
+    await expect(dest.prepare()).rejects.toThrow(/choose the folder again/);
+  });
+
+  it("prepares a shared drive's root and reads a picked folder's drive", async () => {
+    const root = new GoogleDriveDestination(gdrivePreset('r', 'Root', 'D1', null, 'Client Shared Drive', 'k'), dest.client, null);
+    await root.prepare();
+    expect(await dest.client.folder('F1')).toMatchObject({ id: 'F1', name: 'Show Deliveries', driveId: 'D1' });
+  });
+
+  it('reads the project number the picker needs from the client ID', () => {
+    expect(googleProjectNumber('123456789012-abc.apps.googleusercontent.com')).toBe('123456789012');
+    expect(googleProjectNumber('not-a-client-id')).toBeNull();
   });
 
   it('uploads a small file into new sub-folders and confirms its SHA-256', async () => {

@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Choose a folder · HorineTech Camera DIT</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+<!--
+  Google's folder picker for the desktop app. The app signs in with Google's drive.file scope, which only reaches
+  folders chosen here. The app opens this page with a short-lived access token, its API key, its Cloud project number
+  and a one-time 127.0.0.1 address in the fragment (#...), which browsers never send to a server. The page clears the
+  fragment straight away, shows the picker, and sends the chosen folder's id and name back to that local address.
+-->
+<header class="site">
+  <div class="wrap">
+    <span class="brand"><img src="../icon.svg" alt="" width="32" height="32">HorineTech Camera DIT</span>
+  </div>
+</header>
+<main class="wrap">
+  <article class="doc">
+    <h1>Choose a Google Drive folder</h1>
+    <p class="meta" id="status">Opening Google's folder picker…</p>
+    <p>Pick the folder on the client's shared drive where recordings should go. The app will only be able to use that folder and what it makes inside it.</p>
+  </article>
+</main>
+<script>
+(function () {
+  var status = document.getElementById('status');
+  var p = new URLSearchParams(location.hash.slice(1));
+  // Keep the token out of the address bar and history.
+  history.replaceState(null, '', location.pathname);
+
+  var back;
+  try {
+    back = new URL(p.get('return') || '');
+  } catch (e) {
+    back = null;
+  }
+  // Only ever answer the app on this computer.
+  if (!back || back.protocol !== 'http:' || back.hostname !== '127.0.0.1' || !p.get('token') || !p.get('state')) {
+    status.textContent = 'Open this page from the app: Destinations, then Choose folder in Google.';
+    return;
+  }
+
+  function reply(params) {
+    params.state = p.get('state');
+    Object.keys(params).forEach(function (k) { back.searchParams.set(k, params[k]); });
+    location.replace(back.toString());
+  }
+
+  window.onPickerApi = function () {
+    gapi.load('picker', {
+      callback: function () {
+        var gp = google.picker;
+        var view = new gp.DocsView(gp.ViewId.FOLDERS)
+          .setIncludeFolders(true)
+          .setSelectFolderEnabled(true)
+          .setMimeTypes('application/vnd.google-apps.folder')
+          .setEnableDrives(true);
+        var picker = new gp.PickerBuilder()
+          .addView(view)
+          .enableFeature(gp.Feature.SUPPORT_DRIVES)
+          .setOAuthToken(p.get('token'))
+          .setDeveloperKey(p.get('key'))
+          .setAppId(p.get('app'))
+          .setTitle('Choose where recordings go')
+          .setCallback(function (data) {
+            var action = data[gp.Response.ACTION];
+            if (action === gp.Action.PICKED) {
+              var doc = data[gp.Response.DOCUMENTS][0];
+              status.textContent = 'Folder chosen. Going back to the app…';
+              reply({ id: doc[gp.Document.ID], name: doc[gp.Document.NAME] || '' });
+            } else if (action === gp.Action.CANCEL) {
+              status.textContent = 'No folder chosen.';
+              reply({});
+            }
+          })
+          .build();
+        status.textContent = 'Choose a folder in the window above.';
+        picker.setVisible(true);
+      },
+      onerror: function () {
+        reply({ error: "Google's folder picker didn't load. Check the internet connection and try again." });
+      }
+    });
+  };
+
+  var s = document.createElement('script');
+  s.src = 'https://apis.google.com/js/api.js?onload=onPickerApi';
+  s.onerror = function () {
+    reply({ error: "Couldn't reach Google to load the folder picker." });
+  };
+  document.head.appendChild(s);
+})();
+</script>
+</body>
+</html>

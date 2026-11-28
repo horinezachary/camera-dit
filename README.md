@@ -23,13 +23,22 @@ file, written the way the Rack Control Surface app writes its own, so the same f
 
 ## Google Shared Drives
 
-Sign in with the Google account that is a member of the client's shared drive, then pick the drive and folder.
+Sign in with the Google account that is a member of the client's shared drive, then choose the folder in Google's folder picker.
 Files upload in order in 64 MiB chunks; after a dropped connection the upload asks Google what it already has and
 carries on from there, including after a restart. Each file is checked against the SHA-256 Google reports for it
 (MD5 where Google gives no SHA-256).
 
 Google takes at most 750 GB a day from one account, across all drives. The app counts what each account has sent
 and warns before a transfer that would go over; uploads made outside the app aren't counted.
+
+### Choosing the folder
+
+The app signs in with Google's `drive.file` scope, so it can only reach folders chosen in Google's own folder picker
+and what it makes in them. When setting up a Google destination, **Choose folder in Google** opens the picker page on
+the project's website (`site/picker/`) in the browser; the chosen folder comes back to the app over a one-time
+`127.0.0.1` address, like sign-in. Because the app can't see files other people put in that folder, a file of the same
+name added by someone else isn't noticed, and Drive keeps both. Destinations set up with the earlier full-Drive
+sign-in need their folder chosen again.
 
 ## OneDrive and SharePoint
 
@@ -79,8 +88,12 @@ the built-in one for that service. When running from source, the same `DIT_*` en
 - **Box**: a Custom App with *User Authentication (OAuth 2.0)*. Redirect URI `http://127.0.0.1:53682/callback`
   (change the port in Settings if it clashes). Scopes: read and write all files and folders. Copy the client ID and
   secret.
-- **Google**: an OAuth client of type *Desktop app* in Google Cloud, with the Drive API enabled and the
-  `https://www.googleapis.com/auth/drive` scope on the consent screen. Copy the client ID and secret.
+- **Google**: an OAuth client of type *Desktop app* in Google Cloud, with the Drive API and the Google Picker API
+  enabled and the `https://www.googleapis.com/auth/drive.file` scope on the consent screen. That scope is
+  non-sensitive, so the app only needs Google's basic verification. Copy the client ID and secret. Also make an
+  **API key** in the same project, restricted to the Google Picker API and to the website that hosts the picker page
+  (HTTP referrer `https://horinezachary.github.io/*`), and enter it as the Google API key (`DIT_GOOGLE_API_KEY` in
+  builds).
 - **Microsoft**: an app registration in Entra ID, platform *Mobile and desktop applications* with redirect URI
   `http://127.0.0.1/callback` (Microsoft ignores the port for it), and *Allow public client flows* on. Delegated permissions: `Files.ReadWrite.All`,
   `Sites.ReadWrite.All`, `User.Read`, `offline_access`. Copy the client (application) ID and the tenant.
