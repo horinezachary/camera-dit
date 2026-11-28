@@ -12,6 +12,8 @@ export interface ManifestFile {
   hashes: Hashes;
   remoteHashes?: Hashes;
   verified: boolean;
+  /** Set on a recording's proxy; the recording's own files have no role. */
+  role?: 'proxy';
 }
 
 export interface ManifestEntry {
@@ -51,12 +53,13 @@ export function buildManifest(job: Job, destinationId: string, destinationName: 
         recordingId: it.recordingId,
         source: { path: it.sourcePath, size: it.size, hashes: it.sourceHashes ?? {} },
         ...(it.split ? { split: { partSize: it.split.partSize, parts: it.split.parts.length, frameHash: it.split.sourceFrameHash } } : {}),
-        files: it.deliveries[destinationId].files.map((f) => ({
+        files: [...it.deliveries[destinationId].files, ...(it.deliveries[destinationId].proxy ? [it.deliveries[destinationId].proxy!] : [])].map((f, i, all) => ({
           relPath: strip(f.relPath),
           size: f.size,
           hashes: f.hashes,
           ...(f.remoteHashes ? { remoteHashes: f.remoteHashes } : {}),
-          verified: f.verified
+          verified: f.verified,
+          ...(it.deliveries[destinationId].proxy && i === all.length - 1 ? { role: 'proxy' as const } : {})
         }))
       }))
   };

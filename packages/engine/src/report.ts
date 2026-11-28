@@ -74,8 +74,9 @@ export async function renderReportHtml(r: ReportInput): Promise<string> {
     for (const it of group) {
       const del = it.deliveries[d];
       const status = del?.status === 'verified' ? ['Verified', c.ok] : del?.status === 'failed' ? ['Failed', c.error] : ['Pending', c.warn];
-      const fileRows = (del?.files.length ? del.files : [{ relPath: del?.plannedRelPath ?? it.title, size: it.size, hashes: it.sourceHashes ?? {} }]).map(
-        (f) => `<tr class="file"><td class="name">${esc(f.relPath.split('/').pop())}</td><td class="num">${esc(formatBytes(f.size))}</td><td class="hash">${esc(f.hashes.sha256 ?? '')}${f.hashes.md5 ? `<br><span class="md5">MD5 ${esc(f.hashes.md5)}</span>` : ''}</td></tr>`
+      const listed = del?.files.length ? [...del.files, ...(del.proxy ? [del.proxy] : [])] : [{ relPath: del?.plannedRelPath ?? it.title, size: it.size, hashes: it.sourceHashes ?? {} }];
+      const fileRows = listed.map(
+        (f) => `<tr class="file"><td class="name">${esc(f.relPath.split('/').pop())}${f === del?.proxy ? ' <span class="tag">Proxy</span>' : ''}</td><td class="num">${esc(formatBytes(f.size))}</td><td class="hash">${esc(f.hashes.sha256 ?? '')}${f.hashes.md5 ? `<br><span class="md5">MD5 ${esc(f.hashes.md5)}</span>` : ''}</td></tr>`
       );
       // The split is made once per item, but only destinations with a part size get the parts.
       const wasSplit = !!it.split && (del?.files.length ?? 0) > 1;
@@ -89,6 +90,7 @@ export async function renderReportHtml(r: ReportInput): Promise<string> {
             <span class="status" style="color:${status[1]}">${status[0]}</span>
           </div>
           ${del?.error ? `<div class="error">${esc(del.error)}</div>` : ''}
+          ${del?.proxyError ? `<div class="note">No proxy: ${esc(del.proxyError)}</div>` : ''}
           <table class="files"><thead><tr><th>Delivered file</th><th class="num">Size</th><th>SHA-256</th></tr></thead><tbody>${fileRows.join('')}</tbody></table>
           ${wasSplit ? `<div class="note">Source SHA-256 ${esc(it.sourceHashes?.sha256 ?? '')}. Frames and audio checked identical across the parts.</div>` : ''}
         </div>`);
@@ -127,6 +129,7 @@ export async function renderReportHtml(r: ReportInput): Promise<string> {
   .item-head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
   .item-head .title { font-weight: 600; } .item-head .meta { color: ${c.muted}; }
   .item-head .status { margin-left: auto; font-weight: 600; }
+  .tag { border: 1px solid ${c.border}; color: ${c.muted}; border-radius: 8px; padding: 0 5px; font-size: 7pt; }
   .pill { background: ${c.accent}; color: #fff; border-radius: 10px; padding: 0 7px; font-size: 8pt; }
   table.files { width: 100%; border-collapse: collapse; margin-top: 4px; table-layout: fixed; }
   table.files th { text-align: left; font-weight: 600; color: ${c.muted}; font-size: 8pt; border-bottom: 1px solid ${c.border}; }

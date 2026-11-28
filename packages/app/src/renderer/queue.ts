@@ -14,7 +14,7 @@ const STATUS: Record<Job['status'], [string, string]> = {
   cancelled: ['Cancelled', '']
 };
 
-const STAGE: Record<string, string> = { reading: 'Reading', verifying: 'Checking copy', 'source-check': 'Re-reading source', splitting: 'Splitting', sending: 'Uploading' };
+const STAGE: Record<string, string> = { reading: 'Reading', verifying: 'Checking copy', 'source-check': 'Re-reading source', splitting: 'Splitting', sending: 'Uploading', proxy: 'Proxy' };
 
 export function queueView(): HTMLElement {
   const s = state!;
@@ -114,7 +114,15 @@ function jobCard(j: JobView, index: number, all: JobView[], presets: PresetView[
 function deliveryCell(j: JobView, it: JobView['items'][number], d: string): HTMLElement {
   const del = it.deliveries[d];
   if (!del) return h('span', { class: 'muted' }, '—');
-  if (del.status === 'verified') return h('span', { class: 'chip ok', title: del.files.map((f) => `${f.relPath}\nSHA-256 ${f.hashes.sha256 ?? ''}`).join('\n\n') }, del.files.length > 1 ? `Verified · ${del.files.length} parts` : 'Verified');
+  if (del.status === 'verified') {
+    const files = [...del.files, ...(del.proxy ? [del.proxy] : [])];
+    const chip = h('span', { class: 'chip ok', title: files.map((f) => `${f.relPath}\nSHA-256 ${f.hashes.sha256 ?? ''}`).join('\n\n') }, `Verified${del.files.length > 1 ? ` · ${del.files.length} parts` : ''}${del.proxy ? ' · proxy' : ''}`);
+    // The proxy follows the recording: show it being made or sent, or why there isn't one.
+    const p = j.progress[`${it.id}:${d}`] ?? j.progress[it.id];
+    if (!del.proxy && del.proxyError) return h('div', null, chip, h('div', { class: 'small muted', title: del.proxyError }, 'No proxy'));
+    if (!del.proxy && p?.stage === 'proxy' && j.status === 'running') return h('div', { class: 'cell-progress' }, chip, h('span', { class: 'small' }, `${p.destinationId ? 'Sending proxy' : 'Making proxy'} ${Math.floor(pct(p.bytes, p.total))}%`), bar(pct(p.bytes, p.total)));
+    return chip;
+  }
   if (del.status === 'failed') return h('span', { class: 'chip error', title: del.error ?? '' }, `Failed${del.attempts > 1 ? ` after ${del.attempts} tries` : ''}`);
   if (del.status === 'skipped') return h('span', { class: 'chip' }, 'Skipped');
   const p = j.progress[`${it.id}:${d}`];

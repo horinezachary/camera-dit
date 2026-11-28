@@ -28,3 +28,5 @@ export * from './destinations/onedrive.js';
 export * from './quota.js';
 export * from './theme.js';
 export * from './report.js';
+export * from './proxy.js';
+export * from './mhl.js';

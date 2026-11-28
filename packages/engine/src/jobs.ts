@@ -33,6 +33,13 @@ export interface Delivery {
   checkpoint?: unknown;
   error?: string;
   attempts: number;
+  /** Where the proxy lands, relative to the destination root. Chosen once, like plannedRelPath, and never a name already in use. */
+  proxyPlannedRelPath?: string;
+  /** The recording's proxy at this destination, when the preset asks for proxies. */
+  proxy?: DeliveredFile;
+  proxyCheckpoint?: unknown;
+  /** Why no proxy was delivered. A missing proxy never fails the recording itself. */
+  proxyError?: string;
 }
 
 export interface SplitPart {
@@ -70,6 +77,8 @@ export interface JobItem {
     partsFrameHash?: string;
     verified: boolean;
   };
+  /** The proxy, made once in staging from the verified copy and hashed there. */
+  proxy?: { path: string; size: number; hashes: Hashes };
   deliveries: Record<string, Delivery>;
   error?: string;
 }
@@ -87,6 +96,8 @@ export interface Job {
   destinationIds: string[];
   items: JobItem[];
   error?: string;
+  /** Files already listed in each destination's ASC MHL history, with their MD5, so a retry adds only what's new. */
+  mhl?: Record<string, Record<string, string>>;
 }
 
 export type NewJob = Omit<Job, 'id' | 'createdAt' | 'updatedAt' | 'status' | 'priority' | 'items'> & {

@@ -6,22 +6,29 @@
 // 2. Splits recordings that are over a destination's cap into standalone, playable parts (see split.ts).
 // 3. Sends staged files and parts to the other destinations, one queue per destination, so uploads for one
 //    recording overlap with reading the next. Each send is confirmed by the destination's own hash.
-// 4. Writes checksum sidecars and a manifest to each destination, then marks the job done.
+// 4. Makes a proxy of each recording for destinations that want one, from the verified copy, and sends it.
+// 5. Writes checksum sidecars, a manifest, the report and (for folders that keep one) an ASC MHL generation to each
+//    destination, then marks the job done.
 //
 // Every step is written to the job store as it completes, so a stopped job picks up where it left off. Nothing is
 // marked delivered until its hash check has passed.
 
 import { EventEmitter } from 'node:events';
-import { access, mkdir, rm, statfs } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { access, mkdir, rm, stat, statfs } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { basename, isAbsolute, join, parse, resolve } from 'node:path';
 import { TargetExistsError, verifiedCopy } from './copy.js';
 import type { DestinationDriver } from './destinations/types.js';
 import { effectivePartBytes } from './destinations/types.js';
-import { compareHashes, type HashAlgo, type Hashes } from './hash.js';
+import { compareHashes, hashFile, type HashAlgo, type Hashes } from './hash.js';
 import type { Delivery, DeliveredFile, Job, JobItem, JobStore, SplitPart } from './jobs.js';
 import { buildManifest, checksumList, sidecarLine } from './manifest.js';
 import { expandFolder, expandName, joinRel, localDate, uniqueName, type NameContext } from './naming.js';
+import { addMhlGeneration, modifiedAt, type MhlFile } from './mhl.js';
+import { proxyName, type ProxyMaker } from './proxy.js';
 import { renderReportHtml, reportBaseName, type ReportOptions } from './report.js';
+import { tools } from './tools.js';
+import { ENGINE_VERSION } from './version.js';
 
 export interface Splitter {
   /** Whether this file's format can be cut into playable parts. */
@@ -48,11 +55,13 @@ export interface TransferOptions {
   /** Jobs at once. Two jobs on the same drive never run together. */
   maxJobs?: number;
   splitter?: Splitter;
+  /** Makes proxies for destinations that ask for them. */
+  proxyMaker?: ProxyMaker;
   /** Writes a branded transfer report to each destination when set. */
   report?: ReportOptions;
 }
 
-export type TransferStage = 'reading' | 'verifying' | 'source-check' | 'splitting' | 'sending';
+export type TransferStage = 'reading' | 'verifying' | 'source-check' | 'splitting' | 'sending' | 'proxy';
 
 export interface TransferProgress {
   jobId: string;
@@ -208,7 +217,8 @@ export class TransferRunner extends EventEmitter {
     for (const id of job.destinationIds) {
       const d = this.dest(id);
       for (const a of d.nativeHashes()) set.add(a);
-      if (d.preset.modifications.sidecars.md5) set.add('md5');
+      // ASC MHL has no SHA-256, so a history needs MD5 from the same read.
+      if (d.preset.modifications.sidecars.md5 || (d.preset.modifications.mhl && d.localRoot())) set.add('md5');
     }
     return [...set];
   }
@@ -240,7 +250,7 @@ export class TransferRunner extends EventEmitter {
         await this.readSource(job, item, algos, signal);
         for (const destId of job.destinationIds) {
           const prev = chains.get(destId)!;
-          chains.set(destId, prev.then(() => this.deliver(jobId, item.id, destId, algos, signal)));
+          chains.set(destId, prev.then(() => this.deliver(jobId, item.id, destId, algos, signal)).then(() => this.deliverProxy(jobId, item.id, destId, algos, signal)));
         }
       }
       this.emit('released', this.store.get(jobId));
@@ -251,6 +261,8 @@ export class TransferRunner extends EventEmitter {
 
       for (const destId of job.destinationIds) await this.writeManifest(job, destId);
       for (const destId of job.destinationIds) await this.writeReport(job, destId).catch((err) => this.emit('warning', job, `The report for ${this.dest(destId).preset.name} could not be written: ${err instanceof Error ? err.message : err}`));
+      for (const destId of job.destinationIds) await this.writeMhl(jobId, destId, signal).catch((err) => this.emit('warning', job, `The ASC MHL history for ${this.dest(destId).preset.name} could not be written: ${err instanceof Error ? err.message : err}`));
+      job = this.store.get(jobId)!;
 
       const failed = job.items.flatMap((it) => Object.entries(it.deliveries).filter(([, d]) => d.status === 'failed').map(([id, d]) => `${it.title} to ${this.dest(id).preset.name}: ${d.error}`));
       job = await this.update(job, (j) => {
@@ -476,6 +488,209 @@ export class TransferRunner extends EventEmitter {
     return parts.map((p) => ({ localPath: p.path, relPath: joinRel(folder, partName(name, p.index, parts.length)), size: p.size, hashes: p.hashes }));
   }
 
+  private readonly proxying = new Map<string, Promise<NonNullable<JobItem['proxy']>>>();
+
+  /** Makes the item's proxy once, from the staged copy or a verified copy at a folder destination. */
+  private async ensureProxy(jobId: string, itemId: string, algos: HashAlgo[], signal: AbortSignal): Promise<NonNullable<JobItem['proxy']>> {
+    const job = this.store.get(jobId)!;
+    const it = job.items.find((x) => x.id === itemId)!;
+    if (it.proxy && (await exists(it.proxy.path))) return it.proxy;
+    const key = `${jobId}/${itemId}`;
+    let p = this.proxying.get(key);
+    if (!p) {
+      p = (async () => {
+        let input = it.stagedPath && (await exists(it.stagedPath)) ? it.stagedPath : null;
+        for (const [id, del] of Object.entries(it.deliveries)) {
+          if (input) break;
+          const root = this.destinations.get(id)?.localRoot();
+          if (root && del.status === 'verified' && del.files.length === 1) input = join(root, ...del.files[0].relPath.split('/'));
+        }
+        if (!input) throw new Error('there is no verified copy to make it from');
+        const out = join(this.opts.stagingDir, jobId, itemId, 'proxy', proxyName(basename(it.sourcePath)));
+        const made = await this.opts.proxyMaker!.make(it, input, out, algos, {
+          signal,
+          onProgress: (done, total) => this.emit('progress', { jobId, itemId, stage: 'proxy', bytes: done, total } satisfies TransferProgress)
+        });
+        await this.update(this.store.get(jobId)!, (j) => (j.items.find((x) => x.id === itemId)!.proxy = made));
+        return made;
+      })().finally(() => this.proxying.delete(key));
+      this.proxying.set(key, p);
+    }
+    return p;
+  }
+
+  /** Proxy places handed out since the app started, by destination, so two jobs running together can't choose the same one. */
+  private readonly proxyPlaces = new Map<string, Set<string>>();
+
+  /**
+   * Chooses where the item's proxy goes, once, so a resume writes the same place. Recordings can share a name apart
+   * from the extension ("A001.mov" and "A001.mp4") and their proxies would both be "A001_proxy.mov": the second
+   * becomes "A001_proxy (2).mov". A name any job has used or planned at this destination, or that is already in a
+   * folder destination, is never chosen, so a proxy never replaces a file that is there.
+   */
+  private async planProxyPath(jobId: string, itemId: string, destId: string): Promise<string> {
+    const del = this.store.get(jobId)!.items.find((x) => x.id === itemId)!.deliveries[destId];
+    if (del.proxyPlannedRelPath) return del.proxyPlannedRelPath;
+    const wanted = proxyRelPath(del.plannedRelPath ?? del.files[0].relPath);
+    const slash = wanted.lastIndexOf('/');
+    const folder = slash >= 0 ? wanted.slice(0, slash) : '';
+    const name = wanted.slice(slash + 1);
+    const prefix = folder ? `${folder.toLowerCase()}/` : '';
+    const taken = new Set<string>();
+    for (const j of this.store.list()) {
+      for (const it of j.items) {
+        const x = it.deliveries[destId];
+        if (!x) continue;
+        for (const p of [x.plannedRelPath, x.proxyPlannedRelPath, x.proxy?.relPath, ...x.files.map((f) => f.relPath)]) if (p) taken.add(p.toLowerCase());
+      }
+    }
+    const places = this.proxyPlaces.get(destId) ?? new Set<string>();
+    this.proxyPlaces.set(destId, places);
+    const root = this.dest(destId).localRoot();
+    for (;;) {
+      const names = new Set([...taken, ...places].filter((p) => p.startsWith(prefix) && !p.slice(prefix.length).includes('/')).map((p) => p.slice(prefix.length)));
+      const rel = joinRel(folder, uniqueName(name, names));
+      // Taken in the same step as it is chosen, before anything waits, so no other job can be given it meanwhile.
+      places.add(rel.toLowerCase());
+      if (root && (await exists(join(root, ...rel.split('/'))))) continue;
+      await this.setDelivery(jobId, itemId, destId, (x) => (x.proxyPlannedRelPath = rel));
+      return rel;
+    }
+  }
+
+  /**
+   * Error text that can go in a report a client reads: folders on this computer are named, not spelled out, so the
+   * operator's user name and where the app keeps its files stay out of it.
+   */
+  private publicMessage(message: string): string {
+    const swaps: [string, string][] = [[this.opts.stagingDir, 'the staging folder']];
+    for (const d of this.destinations.values()) {
+      const root = d.localRoot();
+      if (root) swaps.push([root, d.preset.name]);
+    }
+    for (const t of [tools.ffmpeg, tools.ffprobe]) if (isAbsolute(t)) swaps.push([t, parse(t).name]);
+    swaps.push([homedir(), '~']);
+    const all = swaps.flatMap(([from, to]) => [[from, to], [resolve(from), to]] as [string, string][]).filter(([from]) => from && from !== parse(from).root);
+    let out = message;
+    // Longest first, so the staging folder inside the home folder is named as itself.
+    for (const [from, to] of all.sort((a, b) => b[0].length - a[0].length)) {
+      // Only where the folder's name ends there: "/Users/sam" is not part of "/Users/samantha".
+      out = out.replace(new RegExp(`${from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'g'), () => to);
+    }
+    return out;
+  }
+
+  /** Sends the proxy once the recording itself is verified there. A proxy that can't be made is a warning only. */
+  private async deliverProxy(jobId: string, itemId: string, destId: string, algos: HashAlgo[], signal: AbortSignal): Promise<void> {
+    const d = this.dest(destId);
+    if (!d.preset.modifications.proxies) return;
+    const item = this.store.get(jobId)!.items.find((x) => x.id === itemId)!;
+    const del = item.deliveries[destId];
+    if (del.status !== 'verified' || del.proxy?.verified) return;
+    const maxAttempts = this.opts.maxAttempts ?? 3;
+    try {
+      const maker = this.opts.proxyMaker;
+      if (!maker) throw new Error('proxies are not set up');
+      if (!maker.canMake(item)) throw new Error(`its format (${item.media?.videoCodec ?? 'unknown'}) can't be decoded here`);
+      const proxy = await this.ensureProxy(jobId, itemId, algos, signal);
+      const rel = await this.planProxyPath(jobId, itemId, destId);
+      const file = { localPath: proxy.path, relPath: rel, size: proxy.size, hashes: proxy.hashes };
+      for (let attempt = 1; ; attempt++) {
+        try {
+          const res = await d.send(file, {
+            signal,
+            checkpoint: this.store.get(jobId)!.items.find((x) => x.id === itemId)!.deliveries[destId].proxyCheckpoint,
+            saveCheckpoint: (c) => this.setDelivery(jobId, itemId, destId, (x) => (x.proxyCheckpoint = c)),
+            onProgress: (bytes) => this.emit('progress', { jobId, itemId, destinationId: destId, stage: 'proxy', bytes, total: file.size } satisfies TransferProgress)
+          });
+          if (compareHashes(file.hashes, res.remoteHashes) !== null) throw new Error(`${rel} did not match after upload`);
+          const rec: DeliveredFile = { relPath: rel, size: file.size, hashes: file.hashes, remoteId: res.remoteId, remoteHashes: res.remoteHashes, verified: true };
+          await this.setDelivery(jobId, itemId, destId, (x) => {
+            x.proxy = rec;
+            x.proxyCheckpoint = undefined;
+            x.proxyError = undefined;
+          });
+          await this.writeSidecars(d, [rec]);
+          return;
+        } catch (err) {
+          if (signal.aborted || attempt >= maxAttempts) throw err;
+          await sleep((this.opts.retryDelayMs ?? 2000) * attempt, signal);
+        }
+      }
+    } catch (err) {
+      if (signal.aborted) throw signal.reason;
+      const message = this.publicMessage(err instanceof Error ? err.message : String(err));
+      await this.setDelivery(jobId, itemId, destId, (x) => {
+        x.proxyError = message;
+        // An upload that has been given up on leaves nothing to resume. Its session address lets whoever holds it
+        // write to that upload, so it does not stay in the job file.
+        x.proxyCheckpoint = undefined;
+      });
+      this.emit('warning', this.store.get(jobId), `No proxy of ${item.title} for ${d.preset.name}: ${message}`);
+    }
+  }
+
+  /**
+   * Adds an ASC MHL generation to a folder destination's delivery folder, listing what this job put there: the
+   * recordings or parts, proxies, checksum files, the manifest and the report. Media hashes come from the source
+   * read; the small files this job wrote are hashed from disk.
+   */
+  private async writeMhl(jobId: string, destId: string, signal: AbortSignal): Promise<void> {
+    const d = this.dest(destId);
+    const root = d.localRoot();
+    if (!d.preset.modifications.mhl || !root) return;
+    const job = this.store.get(jobId)!;
+    const folder = this.folderFor(job, destId);
+    const base = join(root, ...folder.split('/').filter(Boolean));
+    const inFolder = (rel: string) => (folder && rel.startsWith(`${folder}/`) ? rel.slice(folder.length + 1) : rel);
+    const sc = d.preset.modifications.sidecars;
+    const media: DeliveredFile[] = [];
+    const small: string[] = [];
+    for (const it of job.items) {
+      const del = it.deliveries[destId];
+      if (del?.status !== 'verified') continue;
+      for (const f of [...del.files, ...(del.proxy ? [del.proxy] : [])]) {
+        media.push(f);
+        if (sc.sha256 && f.hashes.sha256) small.push(`${f.relPath}.sha256`);
+        if (sc.md5 && f.hashes.md5) small.push(`${f.relPath}.md5`);
+      }
+    }
+    if (!media.length) return;
+    const mbase = joinRel(folder, manifestBaseName(job));
+    const rbase = joinRel(folder, reportBaseName(job));
+    small.push(`${mbase}.json`, `${mbase}.sha256`, `${mbase}.md5`, `${rbase}.html`, `${rbase}.pdf`);
+
+    const listed = job.mhl?.[destId] ?? {};
+    const files: MhlFile[] = [];
+    for (const f of media) {
+      const abs = join(root, ...f.relPath.split('/'));
+      let hashes = f.hashes;
+      if (!hashes.md5) {
+        // Delivered before the history was switched on: read the delivered copy, and make sure it is still intact.
+        const { bytes: _b, ...now } = await hashFile(abs, ['md5'], { signal });
+        if (now.sha256 !== f.hashes.sha256) throw new Error(`${f.relPath} has changed since it was delivered`);
+        hashes = { ...f.hashes, md5: now.md5 };
+      }
+      if (listed[f.relPath] === hashes.md5) continue;
+      files.push({ path: inFolder(f.relPath), size: f.size, hashes: { md5: hashes.md5, sha1: hashes.sha1 }, modified: await modifiedAt(abs) });
+    }
+    for (const rel of small) {
+      const abs = join(root, ...rel.split('/'));
+      if (!(await exists(abs))) continue;
+      const { bytes, md5 } = await hashFile(abs, ['md5'], { signal });
+      if (listed[rel] === md5) continue;
+      files.push({ path: inFolder(rel), size: bytes, hashes: { md5 }, modified: (await stat(abs)).mtime });
+    }
+    if (!files.length) return;
+    const folderName = folder ? folder.split('/').pop()! : basename(root);
+    await addMhlGeneration(base, folderName, files, { tool: 'camera-dit', toolVersion: ENGINE_VERSION, author: this.opts.report?.operator?.() || undefined });
+    await this.update(job, (j) => {
+      const rec = (j.mhl ??= {})[destId] ?? {};
+      for (const f of files) rec[joinRel(folder, f.path)] = f.hashes.md5!;
+      j.mhl[destId] = rec;
+    });
+  }
+
   private async setDelivery(jobId: string, itemId: string, destId: string, change: (d: Delivery) => void): Promise<void> {
     await this.update(this.store.get(jobId)!, (j) => change(j.items.find((x) => x.id === itemId)!.deliveries[destId]));
   }
@@ -529,6 +744,13 @@ export class TransferRunner extends EventEmitter {
 export function manifestBaseName(job: Job): string {
   const label = (job.driveLabel || job.show || 'transfer').replace(/[\\/:*?"<>|]/g, '-').replace(/\s+/g, '_');
   return `MANIFEST_${label}_${localDate(new Date(job.createdAt))}_${job.id.slice(0, 8)}`;
+}
+
+/** Where a recording's proxy goes: a Proxies folder beside it. */
+export function proxyRelPath(rel: string): string {
+  const slash = rel.lastIndexOf('/');
+  const folder = slash >= 0 ? rel.slice(0, slash) : '';
+  return joinRel(joinRel(folder, 'Proxies'), proxyName(rel.slice(slash + 1)));
 }
 
 /** "Keynote.mov", part 2 of 4 → "Keynote_part02of04.mov". The real extension stays last so editors recognise it. */

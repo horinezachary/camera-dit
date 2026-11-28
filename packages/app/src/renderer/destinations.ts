@@ -13,7 +13,7 @@ const KINDS: { kind: DestinationKind; name: string; icon: string }[] = [
 ];
 
 /** The engine's defaults, repeated here because the window can't load the engine. */
-const DEFAULT_MODIFICATIONS_VIEW: Modifications = { split: false, renameTemplate: null, folderTemplate: '{date}', sidecars: { sha256: true, md5: false } };
+const DEFAULT_MODIFICATIONS_VIEW: Modifications = { split: false, renameTemplate: null, folderTemplate: '{date}', sidecars: { sha256: true, md5: false }, proxies: false, mhl: false };
 
 const SERVICE: Record<CloudKind, string> = { box: 'Box', gdrive: 'Google', onedrive: 'Microsoft' };
 
@@ -78,8 +78,10 @@ function summary(p: PresetView): string {
     m.split ? `splits at ${Math.round((p.partBytes ?? (p.capBytes ?? 0) * 0.95) / 1e9)} GB` : 'no splitting',
     `folders ${m.folderTemplate || '(none)'}`,
     m.renameTemplate ? `renamed ${m.renameTemplate}` : 'recorder names kept',
-    [m.sidecars.sha256 ? 'SHA-256' : '', m.sidecars.md5 ? 'MD5' : ''].filter(Boolean).join(' and ') + (m.sidecars.sha256 || m.sidecars.md5 ? ' sidecars' : 'no sidecars')
-  ];
+    [m.sidecars.sha256 ? 'SHA-256' : '', m.sidecars.md5 ? 'MD5' : ''].filter(Boolean).join(' and ') + (m.sidecars.sha256 || m.sidecars.md5 ? ' sidecars' : 'no sidecars'),
+    m.proxies ? 'proxies' : '',
+    m.mhl && p.kind === 'folder' ? 'ASC MHL' : ''
+  ].filter(Boolean);
   return bits.join(' · ');
 }
 
@@ -293,6 +295,22 @@ function editor(ed: EditorState, accounts: AccountView[]): HTMLElement {
         h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: m.sidecars.sha256, onchange: (e: Event) => (m.sidecars.sha256 = (e.target as HTMLInputElement).checked) }), 'SHA-256 beside each file'),
         h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: m.sidecars.md5, onchange: (e: Event) => (m.sidecars.md5 = (e.target as HTMLInputElement).checked) }), 'MD5 too')
       ),
+      h('label', null, 'Proxies'),
+      h(
+        'div',
+        null,
+        h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!m.proxies, 'data-key': 'ed-proxies', onchange: (e: Event) => (m.proxies = (e.target as HTMLInputElement).checked) }), 'Also send a small H.264 copy of each recording'),
+        h('div', { class: 'small muted' }, 'In a Proxies folder beside it, with the same timecode and audio, for editing on a laptop.')
+      ),
+      inp.kind === 'folder' ? h('label', null, 'ASC MHL') : null,
+      inp.kind === 'folder'
+        ? h(
+            'div',
+            null,
+            h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!m.mhl, 'data-key': 'ed-mhl', onchange: (e: Event) => (m.mhl = (e.target as HTMLInputElement).checked) }), 'Keep an ASC MHL history in each delivery folder'),
+            h('div', { class: 'small muted' }, 'For post houses and DIT tools that check media with ASC MHL.')
+          )
+        : null,
       ed.error ? h('div', { class: 'full error-line' }, ed.error) : null,
       h('div', { class: 'full row', style: 'justify-content:flex-end' }, h('button', { onclick: () => ((ui.editor = null), rerender()) }, 'Cancel'), h('button', { class: 'primary', onclick: save }, isNew ? 'Add destination' : 'Save'))
     )
