@@ -11,6 +11,8 @@ project's design doc, "Show Record Transfer Tool: Design".
 | `npm install` | Node.js 22+. Installs every workspace package |
 | `npm test` | `tsc -b` (builds everything), then all Vitest suites. CI runs exactly this |
 | `npx vitest run packages/engine/test/hash.test.ts` | One file (run `npm run build` first if sources changed) |
+| `npm start` | Builds and opens the desktop app. `DIT_DATA_DIR=/some/folder npm start` keeps settings and jobs apart from your real ones |
+| `npm run dist -w @dit/app -- --mac` | Builds installers into `packages/app/release` (`--win` for Windows). Run `node scripts/fetch-ffmpeg.mjs` in `packages/app` first so ffmpeg is bundled |
 
 Tests that touch media need `ffmpeg` and `ffprobe` on the PATH.
 
@@ -19,6 +21,7 @@ Tests that touch media need `ffmpeg` and `ffprobe` on the PATH.
 | Path | What |
 | --- | --- |
 | `packages/engine` | The transfer engine. No UI code |
+| `packages/app` | The Electron app. `src/core` is all the app logic in plain Node (tested without Electron), `src/main.ts` the Electron shell, `src/renderer` the window (no framework), `static` its HTML and CSS |
 
 ## Hard rules
 
@@ -26,7 +29,9 @@ Tests that touch media need `ffmpeg` and `ffprobe` on the PATH.
 - **Nothing is marked complete until its hash check passes.** A copy, a split part and an upload each verify
   against hashes taken from the source read.
 - **Read the source once.** Every hash a transfer needs is computed in the same pass.
-- Sign-in tokens live in the OS keychain, never in job files, logs or reports.
+- Sign-in tokens live in the OS keychain, never in job files, logs or reports. In the app they are encrypted with
+  Electron's safeStorage (its key is in the macOS Keychain or Windows DPAPI) before they touch disk.
+- The window gets no Node access: it calls the core through the fixed list in `src/shared/api.ts`.
 
 ## Conventions
 

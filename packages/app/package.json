@@ -1,0 +1,21 @@
+{
+  "name": "@dit/app",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The camera-dit desktop app: drive cards, destinations, the transfer queue and reports",
+  "type": "module",
+  "main": "dist/main.js",
+  "scripts": {
+    "start": "tsc -b ../.. && electron .",
+    "bundle": "node scripts/bundle.mjs",
+    "dist": "tsc -b ../.. && node scripts/bundle.mjs && electron-builder",
+    "fetch-ffmpeg": "node scripts/fetch-ffmpeg.mjs"
+  },
+  "devDependencies": {
+    "@dit/engine": "0.1.0",
+    "electron": "45.3.2",
+    "electron-builder": "26.18.1",
+    "esbuild": "0.28.2"
+  },
+  "author": "camera-dit"
+}
