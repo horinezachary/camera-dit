@@ -33,10 +33,32 @@ jobs:
           IFS=',' read -ra targets <<< "${{ matrix.ffmpeg }}"
           for t in "${targets[@]}"; do node scripts/fetch-ffmpeg.mjs $t; done
       - name: Build installers
+        shell: bash
         working-directory: packages/app
-        run: npm run dist -- ${{ matrix.target }}
+        run: |
+          args=(${{ matrix.target }})
+          # Windows installers are signed with Azure Trusted Signing once its settings exist; until then they are
+          # unsigned, so the build works either way.
+          if [ "${{ matrix.target }}" = "--win" ] && [ -n "$AZURE_CLIENT_ID" ]; then
+            args+=(
+              "-c.win.azureSignOptions.publisherName=$AZURE_PUBLISHER_NAME"
+              "-c.win.azureSignOptions.endpoint=$AZURE_SIGNING_ENDPOINT"
+              "-c.win.azureSignOptions.codeSigningAccountName=$AZURE_SIGNING_ACCOUNT"
+              "-c.win.azureSignOptions.certificateProfileName=$AZURE_CERT_PROFILE"
+            )
+          fi
+          npm run dist -- "${args[@]}"
         env:
-          # Signing and notarising happen when these secrets are set; without them the build is unsigned.
+          # Windows: Azure Trusted Signing. The secrets are an Entra app allowed to sign; the variables name the
+          # signing account and certificate profile.
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_PUBLISHER_NAME: ${{ vars.AZURE_PUBLISHER_NAME }}
+          AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          AZURE_CERT_PROFILE: ${{ vars.AZURE_CERT_PROFILE }}
+          # Mac: signing and notarising happen when these secrets are set; without them the build is unsigned.
           CSC_LINK: ${{ secrets.MAC_CERT_P12_BASE64 }}
           CSC_KEY_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
