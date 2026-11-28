@@ -1,0 +1,24 @@
+{
+  "name": "camera-dit",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Moves show recordings from sled drives to folders and cloud destinations, verified by hash",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "packages/engine"
+  ],
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc -b",
+    "test": "tsc -b && vitest run",
+    "clean": "tsc -b --clean"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.2.0"
+  }
+}
