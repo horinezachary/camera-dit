@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HorineTech Camera DIT</title>
+<meta name="description" content="A desktop app for DITs that pulls show recordings off recorder drives, verifies them with SHA-256 and delivers them to folders, Box, Google Shared Drives and OneDrive or SharePoint.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="site">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="icon.svg" alt="" width="32" height="32">HorineTech Camera DIT</a>
+    <nav class="site" aria-label="Site">
+      <a href="https://github.com/horinezachary/camera-dit">GitHub</a>
+      <a href="privacy/">Privacy</a>
+      <a href="terms/">Terms</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <div class="hero">
+    <div>
+      <h1>Get the show off the drives, verified, and to the client.</h1>
+      <p class="lede">HorineTech Camera DIT reads recorder drives in USB SATA sleds, shows every recording as a card, and sends the ones you pick to folders, Box, Google Shared Drives and OneDrive or SharePoint, checking a hash at every hop.</p>
+      <div class="actions">
+        <a class="btn primary" href="https://github.com/horinezachary/camera-dit/releases">Download</a>
+        <a class="btn" href="https://github.com/horinezachary/camera-dit">Source on GitHub</a>
+      </div>
+    </div>
+    <img src="icon.svg" alt="HorineTech Camera DIT icon: a camera above a drive sled, with data lines and a check mark" width="220" height="220">
+  </div>
+
+  <section aria-labelledby="what">
+    <h2 id="what">What it does</h2>
+    <div class="grid">
+      <div class="card"><h3>Reads recorder drives</h3><p>Drives from Atomos Shogun Studio 2 and Blackmagic HyperDeck recorders show up as they are plugged in, with a thumbnail, size, format and date for each recording.</p></div>
+      <div class="card"><h3>Verifies every copy</h3><p>Each file is hashed with SHA-256 as it is read, and every copy is checked before it is marked complete. MD5 sidecars are optional.</p></div>
+      <div class="card"><h3>Splits for Box</h3><p>Recordings over a destination's size limit are cut into parts that each play on their own and import straight into an editor.</p></div>
+      <div class="card"><h3>Delivers to the cloud</h3><p>Box, Google Shared Drives and OneDrive or SharePoint, with uploads that carry on after a dropped connection or a restart.</p></div>
+      <div class="card"><h3>Proxies and ASC MHL</h3><p>Optional small H.264 proxies for offline editing, and an ASC MHL history in folder deliveries.</p></div>
+      <div class="card"><h3>Branded PDF reports</h3><p>Each delivery gets a report of the files, splits, thumbnails, sizes and hashes, styled with your own Rack Control Surface theme file.</p></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="how">
+    <h2 id="how">How a transfer runs</h2>
+    <ol class="steps">
+      <li><span>Set up destinations once: a local or network folder, or a folder in a cloud account you sign in to.</span></li>
+      <li><span>Plug in the drives. Pick the recordings and the changes to make, such as splitting or renaming.</span></li>
+      <li><span>Start the transfer. The app copies, verifies and uploads, and writes the report next to the files.</span></li>
+    </ol>
+  </section>
+
+  <section aria-labelledby="platforms">
+    <h2 id="platforms">Platforms and privacy</h2>
+    <p>HorineTech Camera DIT runs on macOS, with Windows support on the way. It has no account or server of its own: your recordings go straight from your computer to the destinations you choose, and cloud sign-ins stay encrypted on your computer. The <a href="privacy/">privacy policy</a> has the details.</p>
+  </section>
+</main>
+<footer class="site">
+  <div class="wrap">
+    <span>HorineTech Camera DIT, a transfer tool for show recordings.</span>
+    <span><a href="privacy/">Privacy</a> · <a href="terms/">Terms</a> · <a href="https://github.com/horinezachary/camera-dit/issues">Contact</a></span>
+  </div>
+</footer>
+</body>
+</html>
