@@ -102,9 +102,13 @@ describe('choosing a Google destination folder', () => {
     expect(p.config).toMatchObject({ driveId: 'D1', folderId: 'F9' });
   });
 
-  it('refuses a folder in My Drive', async () => {
+  it('takes a folder in My Drive, which has no shared drive', async () => {
     await core.saveSettings({ clients: { gdrive: { clientId: '123456-abc.apps.googleusercontent.com', apiKey: 'k' } } });
     answerWith('M1');
-    await expect(core.pickGoogleFolder('gdrive:ops@example.com')).rejects.toThrow(/in My Drive/);
+    const entry = await core.pickGoogleFolder('gdrive:ops@example.com');
+    expect(entry?.name).toBe('My Drive: My stuff');
+    expect(JSON.parse(entry!.ref)).toEqual({ d: null, f: 'M1' });
+    const p = await core.savePreset({ name: 'Mine', kind: 'gdrive', ref: entry!.ref, accountKey: 'gdrive:ops@example.com', where: entry!.name, modifications: { split: false, renameTemplate: null, folderTemplate: '{date}', sidecars: { sha256: true, md5: false } } });
+    expect(p.config).toMatchObject({ driveId: null, folderId: 'M1' });
   });
 });

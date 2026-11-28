@@ -97,6 +97,16 @@ describe('Google Shared Drive', () => {
     expect(await dest.client.folder('F1')).toMatchObject({ id: 'F1', name: 'Show Deliveries', driveId: 'D1' });
   });
 
+  it('sends to a folder in My Drive, listing it without a shared drive', async () => {
+    const mine = new GoogleDriveDestination(gdrivePreset('m', 'Mine', null, 'F1', 'Show Deliveries', 'k'), dest.client, null);
+    expect(mine.driveId).toBeNull();
+    await mine.prepare();
+    const f = await file(1000);
+    const res = await mine.send({ ...f, relPath: 'Day 1/a.mov' }, ctx());
+    expect(res.remoteHashes.sha256).toBe(f.hashes.sha256);
+    expect(g.pathOf(g.files()[0])).toBe('Day 1/a.mov');
+  });
+
   it('reads the project number the picker needs from the client ID', () => {
     expect(googleProjectNumber('123456789012-abc.apps.googleusercontent.com')).toBe('123456789012');
     expect(googleProjectNumber('not-a-client-id')).toBeNull();

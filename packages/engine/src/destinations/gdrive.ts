@@ -1,4 +1,5 @@
-// Google Shared Drives. Files go into a folder on a shared drive the signed-in Google account is a member of.
+// Google Drive. Files go into a folder on a shared drive the signed-in Google account is a member of, or a folder in
+// the account's own My Drive.
 // The app asks only for Google's drive.file scope, so it can reach just the folder the operator chose in Google's own
 // folder picker and the folders and files it makes there. It never sees anything else in the account. That keeps the
 // sign-in out of Google's restricted-scope review, at the cost of not seeing files other people put in that folder.
@@ -56,7 +57,8 @@ export function googleOAuth(clientId: string, clientSecret?: string): OAuthProvi
   };
 }
 
-export function gdrivePreset(id: string, name: string, driveId: string, folderId: string | null, folderName: string, accountKey: string): DestinationPreset {
+/** driveId is the shared drive, or null for a folder in My Drive (which then needs folderId). */
+export function gdrivePreset(id: string, name: string, driveId: string | null, folderId: string | null, folderName: string, accountKey: string): DestinationPreset {
   return {
     id,
     name,
@@ -156,8 +158,8 @@ export class GoogleDriveClient {
     return json(await this.fetch(this.url(`/files/${id}`, { fields }), { signal }), 'Reading a file on Google Drive');
   }
 
-  /** Items in a folder, optionally only those with a name or of one type. Trashed items are left out. */
-  async children(driveId: string, parentId: string, opts: { name?: string; folders?: boolean; signal?: AbortSignal } = {}): Promise<DriveFile[]> {
+  /** Items in a folder, optionally only those with a name or of one type. Trashed items are left out. driveId is null in My Drive. */
+  async children(driveId: string | null, parentId: string, opts: { name?: string; folders?: boolean; signal?: AbortSignal } = {}): Promise<DriveFile[]> {
     const terms = [`${q(parentId)} in parents`, 'trashed = false'];
     if (opts.name !== undefined) terms.push(`name = ${q(opts.name)}`);
     if (opts.folders) terms.push(`mimeType = ${q(FOLDER)}`);
@@ -167,9 +169,7 @@ export class GoogleDriveClient {
       const page: { files: DriveFile[]; nextPageToken?: string } = await json(
         await this.fetch(
           this.url('/files', {
-            corpora: 'drive',
-            driveId,
-            includeItemsFromAllDrives: 'true',
+            ...(driveId ? { corpora: 'drive', driveId, includeItemsFromAllDrives: 'true' } : { corpora: 'user' }),
             q: terms.join(' and '),
             pageSize: '1000',
             fields: `nextPageToken,files(${FILE_FIELDS},mimeType)`,
@@ -186,7 +186,7 @@ export class GoogleDriveClient {
   }
 
   /** The id of a sub-folder, made if it does not exist. Drive allows two folders with one name; the first is used. */
-  async ensureFolder(driveId: string, parentId: string, name: string, signal?: AbortSignal): Promise<string> {
+  async ensureFolder(driveId: string | null, parentId: string, name: string, signal?: AbortSignal): Promise<string> {
     const found = await this.children(driveId, parentId, { name, folders: true, signal });
     if (found[0]) return found[0].id;
     const res = await this.fetch(this.url('/files', { fields: 'id' }), {
@@ -267,15 +267,17 @@ export class GoogleDriveDestination implements DestinationDriver {
     /** Shared across Google destinations, since the allowance is per account. */
     readonly ledger: UploadLedger | null = null
   ) {
-    if (preset.kind !== 'gdrive' || typeof preset.config.driveId !== 'string') throw new Error('A Google Drive destination needs config.driveId');
+    const c = preset.config;
+    if (preset.kind !== 'gdrive' || !(typeof c.driveId === 'string' || typeof c.folderId === 'string')) throw new Error('A Google Drive destination needs config.driveId or config.folderId');
   }
 
-  get driveId(): string {
-    return this.preset.config.driveId as string;
+  /** The shared drive, or null for a folder in My Drive. */
+  get driveId(): string | null {
+    return (this.preset.config.driveId as string | null | undefined) || null;
   }
 
   get rootId(): string {
-    return (this.preset.config.folderId as string | undefined) ?? this.driveId;
+    return ((this.preset.config.folderId as string | null | undefined) ?? this.driveId)!;
   }
 
   get account(): string {
@@ -297,7 +299,7 @@ export class GoogleDriveDestination implements DestinationDriver {
       // drive.file only reaches folders chosen in Google's picker, so a destination set up before the app used it
       // (or one whose access was removed) answers 404 until the folder is chosen again.
       if (err instanceof HttpError && (err.status === 404 || err.status === 403))
-        throw new Error(`Can't open "${name}" on Google Drive. Edit this destination and choose the folder again, and check this account is still a member of the shared drive.`);
+        throw new Error(`Can't open "${name}" on Google Drive. Edit this destination and choose the folder again${this.driveId ? ', and check this account is still a member of the shared drive' : ''}.`);
       throw err;
     });
     if (f.capabilities && f.capabilities.canAddChildren === false) throw new Error(`This Google account can't add files to "${f.name}". Ask for Contributor access or higher.`);
@@ -462,7 +464,7 @@ export class GoogleDriveDestination implements DestinationDriver {
         `Google has stopped taking uploads from this account for now: it allows 750 GB a day${used ? `, and this app has sent ${formatBytes(used)} in the last 24 hours` : ''}. ${at ? `Resume after ${at.toTimeString().slice(0, 5)}` : 'Resume later'}, or send with another Google account.`
       );
     }
-    if (reason === 'storageQuotaExceeded' || reason === 'teamDriveFileLimitExceeded') return new Error(`The shared drive is full (${reason}). Ask its owner to free space.`);
+    if (reason === 'storageQuotaExceeded' || reason === 'teamDriveFileLimitExceeded') return new Error(`The ${this.driveId ? 'shared drive' : 'Google Drive'} is full (${reason}). Ask its owner to free space.`);
     return err;
   }
 

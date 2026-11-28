@@ -665,9 +665,9 @@ export class AppCore extends EventEmitter implements CoreApi {
     const picked = await pickGoogleFolder({ pageUrl: this.opts.googlePickerUrl ?? GOOGLE_PICKER_URL, accessToken: await client.tokens.token(), apiKey, appId }, this.opts.openExternal);
     if (!picked) return null;
     const f = await client.folder(picked.id);
-    if (!f.driveId) throw new Error(`"${f.name}" is in My Drive. Choose a folder on the client's shared drive.`);
     if (f.capabilities?.canAddChildren === false) throw new Error(`This Google account can't add files to "${f.name}". Ask for Contributor access or higher.`);
-    return { ref: JSON.stringify({ d: f.driveId, f: f.id }), name: f.name, kind: 'folder', selectable: true };
+    // A folder in My Drive has no drive id.
+    return { ref: JSON.stringify({ d: f.driveId ?? null, f: f.id }), name: f.driveId ? f.name : `My Drive: ${f.name}`, kind: 'folder', selectable: true };
   }
 
   async savePreset(input: PresetInput): Promise<PresetView> {
@@ -688,7 +688,7 @@ export class AppCore extends EventEmitter implements CoreApi {
         input.kind === 'box'
           ? boxPreset(id, name, at.f!, where, input.accountKey)
           : input.kind === 'gdrive'
-            ? gdrivePreset(id, name, at.d!, at.f!, where, input.accountKey)
+            ? gdrivePreset(id, name, at.d ?? null, at.f!, where, input.accountKey)
             : onedrivePreset(id, name, at.d!, at.f!, where, input.accountKey);
       if (old) p.modifications = old.modifications;
     }

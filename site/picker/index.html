@@ -27,7 +27,7 @@
   <article class="doc">
     <h1>Choose a Google Drive folder</h1>
     <p class="meta" id="status">Opening Google's folder picker…</p>
-    <p>Pick the folder on the client's shared drive where recordings should go. The app will only be able to use that folder and what it makes inside it.</p>
+    <p>Pick the folder where recordings should go, in My Drive or on a shared drive. The app will only be able to use that folder and what it makes inside it.</p>
   </article>
 </main>
 <script>
@@ -59,12 +59,19 @@
     gapi.load('picker', {
       callback: function () {
         var gp = google.picker;
+        // Two tabs: the account's own My Drive, and the shared drives it belongs to.
+        var myDrive = new gp.DocsView(gp.ViewId.FOLDERS)
+          .setIncludeFolders(true)
+          .setSelectFolderEnabled(true)
+          .setMimeTypes('application/vnd.google-apps.folder')
+          .setParent('root');
         var view = new gp.DocsView(gp.ViewId.FOLDERS)
           .setIncludeFolders(true)
           .setSelectFolderEnabled(true)
           .setMimeTypes('application/vnd.google-apps.folder')
           .setEnableDrives(true);
         var picker = new gp.PickerBuilder()
+          .addView(myDrive)
           .addView(view)
           .enableFeature(gp.Feature.SUPPORT_DRIVES)
           .setOAuthToken(p.get('token'))

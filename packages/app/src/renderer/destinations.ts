@@ -8,7 +8,7 @@ import { call, message, rerender, state, ui, type EditorState } from './store.js
 const KINDS: { kind: DestinationKind; name: string; icon: string }[] = [
   { kind: 'folder', name: 'Folder or network drive', icon: 'DIR' },
   { kind: 'box', name: 'Box', icon: 'BOX' },
-  { kind: 'gdrive', name: 'Google Shared Drive', icon: 'GD' },
+  { kind: 'gdrive', name: 'Google Drive', icon: 'GD' },
   { kind: 'onedrive', name: 'OneDrive or SharePoint', icon: 'MS' }
 ];
 
@@ -35,7 +35,7 @@ export function destinationsView(): HTMLElement {
         h('div', { class: 'row' }, h('h3', { class: 'grow' }, 'Destinations'), h('button', { class: 'primary', onclick: () => openEditor(null) }, 'Add destination')),
         ui.pageError ? h('div', { class: 'error-line' }, ui.pageError) : null,
         ui.editor && !ui.editor.input.id ? editor(ui.editor, s.accounts) : null,
-        s.presets.length || ui.editor ? null : h('div', { class: 'panel muted' }, 'Set up where recordings go before a transfer: a folder or network drive, Box, a Google Shared Drive, or OneDrive and SharePoint.'),
+        s.presets.length || ui.editor ? null : h('div', { class: 'panel muted' }, 'Set up where recordings go before a transfer: a folder or network drive, Box, Google Drive, or OneDrive and SharePoint.'),
         s.presets.map((p) => (ui.editor?.input.id === p.id ? editor(ui.editor, s.accounts) : presetRow(p)))
       ),
       h(
