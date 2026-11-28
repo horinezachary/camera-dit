@@ -83,7 +83,7 @@ export async function renderReportHtml(r: ReportInput): Promise<string> {
       parts.push(`
         <div class="item">
           <div class="item-head">
-            <span class="title">${esc(it.title)}</span>
+            ${group.length > 1 || it.title !== (head.recordingTitle ?? head.title) ? `<span class="title">${esc(it.title)}</span>` : ''}
             <span class="meta">${esc(it.typeLabel ?? '')}${it.duration ? ` · ${duration(it.duration)}` : ''} · ${esc(formatBytes(it.size))}</span>
             ${split}
             <span class="status" style="color:${status[1]}">${status[0]}</span>
