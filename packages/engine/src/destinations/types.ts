@@ -14,13 +14,19 @@ export interface Modifications {
   /** Folder template under the destination root. Tokens: {show} {date} {drive}. */
   folderTemplate: string;
   sidecars: { sha256: boolean; md5: boolean };
+  /** Also deliver a small H.264 copy of each recording, in a Proxies folder beside it, for offline editing. */
+  proxies?: boolean;
+  /** Keep an ASC MHL history in the delivery folder. Folder destinations only: the history is read and added to. */
+  mhl?: boolean;
 }
 
 export const DEFAULT_MODIFICATIONS: Modifications = {
   split: false,
   renameTemplate: null,
   folderTemplate: '{date}',
-  sidecars: { sha256: true, md5: false }
+  sidecars: { sha256: true, md5: false },
+  proxies: false,
+  mhl: false
 };
 
 export interface DestinationPreset {

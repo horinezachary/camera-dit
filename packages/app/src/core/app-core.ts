@@ -10,6 +10,7 @@ import {
   BoxClient,
   BoxDestination,
   DriveRegistry,
+  FfmpegProxyMaker,
   FfmpegSplitter,
   FolderDestination,
   GoogleDriveClient,
@@ -146,6 +147,7 @@ export class AppCore extends EventEmitter implements CoreApi {
     this.runnerOpts = {
       stagingDir: join(opts.dataDir, 'staging'),
       splitter: new FfmpegSplitter(),
+      proxyMaker: new FfmpegProxyMaker(),
       report: { branding: () => reportBranding(this.settings.theme), pdf: opts.pdf, operator: () => this.settings.operator || undefined }
     };
     this.runner = new TransferRunner(this.store, this.runnerOpts);
@@ -596,6 +598,8 @@ export class AppCore extends EventEmitter implements CoreApi {
       if (old) p.modifications = old.modifications;
     }
     p.modifications = { ...p.modifications, ...input.modifications, sidecars: { ...p.modifications.sidecars, ...input.modifications.sidecars } };
+    // An ASC MHL history is read and added to, which only a folder on this computer or the network allows.
+    if (p.kind !== 'folder') p.modifications.mhl = false;
     if (input.partGB !== undefined) p.partBytes = input.partGB ? Math.round(input.partGB * 1e9) : input.kind === 'box' ? 100e9 : null;
     if (p.capBytes && p.partBytes && p.partBytes > p.capBytes) throw new Error(`Parts can't be bigger than this destination's ${Math.round(p.capBytes / 1e9)} GB limit.`);
     if (p.modifications.split && !effectivePartBytes(p)) throw new Error('Set a part size to split at.');

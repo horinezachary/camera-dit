@@ -31,6 +31,22 @@ folder. Large files go up in fragments of about 50 MiB, in order; after a droppe
 asks Microsoft which part it still needs and carries on. Each file is checked against the QuickXorHash Microsoft
 stores for it. OneDrive and SharePoint take files up to 250 GB, so anything bigger is split into playable parts.
 
+## Proxies
+
+A destination can also get a small H.264 copy of each recording (720p, same length, timecode and audio tracks) in a
+`Proxies` folder beside it, for editing on a laptop and relinking to the originals later. The proxy is made once from
+the verified copy, never from the source drive, and every delivery of it is hash-checked like the recording. If a
+proxy can't be made (ProRes RAW, for one, can't be decoded here) the recording is still delivered and the Queue says
+why there is no proxy. Macs use the hardware encoder.
+
+## ASC MHL
+
+A folder destination can keep an [ASC MHL](https://theasc.com/society/ascmitc/asc-media-hash-list) history in each
+delivery folder: an `ascmhl` folder with one hash list per transfer and a chain file that fingerprints them, readable
+by the `ascmhl` tool, Silverstack, ShotPut Pro and the like. Each transfer adds a generation listing what it put
+there: recordings or parts, proxies, checksum files, the manifest and the report. ASC MHL has no SHA-256, so when a
+history is on the source read also takes MD5, in the same pass.
+
 ## Running the app
 
 `npm install`, then `npm start`. Drives in sleds appear on their own; **Add a folder…** covers card readers and
