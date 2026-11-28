@@ -311,7 +311,11 @@ export class TransferRunner extends EventEmitter {
   private async checkSpace(job: Job): Promise<void> {
     const pending = job.items.filter((it) => !it.sourceHashes);
     const total = pending.reduce((n, it) => n + it.size, 0);
-    for (const id of job.destinationIds) await this.dest(id).prepare(total);
+    for (const id of job.destinationIds) {
+      const d = this.dest(id);
+      await d.prepare(total);
+      for (const w of (await d.warnings?.(total).catch(() => [])) ?? []) this.emit('warning', job, w);
+    }
     const staged = pending.filter((it) => this.needsStaging(job, it)).reduce((n, it) => n + it.size * (job.destinationIds.some((d) => this.needsSplit(it, d)) ? 2 : 1), 0);
     if (staged > 0) {
       await mkdir(this.opts.stagingDir, { recursive: true });
