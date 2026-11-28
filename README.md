@@ -77,6 +77,28 @@ The **release** workflow does the same on GitHub's Mac and Windows machines when
 are in the repository (**Settings → Secrets and variables → Actions**) and builds unsigned until then: an unsigned
 Mac build opens with right-click, **Open**, and an unsigned Windows installer shows a SmartScreen warning first.
 
+### Built-in sign-in apps
+
+Add any of these repository secrets and the release build carries that service's sign-in app, so operators can sign
+in without filling in Settings. Leave a service out and the app asks for its details as before.
+
+| Secret | Value |
+| --- | --- |
+| `DIT_BOX_CLIENT_ID`, `DIT_BOX_CLIENT_SECRET` | The Box app's client ID and secret (both needed) |
+| `DIT_GOOGLE_CLIENT_ID`, `DIT_GOOGLE_CLIENT_SECRET` | The Google *Desktop app* client's ID and secret (both needed) |
+| `DIT_MICROSOFT_CLIENT_ID` | The Entra app's client (application) ID |
+| `DIT_MICROSOFT_TENANT` | Optional: your tenant, to allow only your organisation's accounts. Default `organizations` |
+
+Anything inside an installer can be read out of it, so treat these as public once a build is shared:
+
+- **Microsoft** needs no secret. The app signs in as a public client with PKCE.
+- **Google** needs its secret, but for *Desktop app* clients Google says the secret isn't confidential. Sign-in also
+  uses PKCE, and Google only sends the result back to this computer.
+- **Box** needs its secret for every sign-in and has no secret-free option for desktop apps. Someone who pulls it out
+  could pose as this app on a Box sign-in page, but they still need a person to sign in, and Box only sends the result
+  to `127.0.0.1`. If it leaks, make a new secret in the Box developer console, update the repository secret and ship
+  a new build.
+
 ### Signing for macOS
 
 1. In your Apple Developer account, make a **Developer ID Application** certificate and export it from Keychain
