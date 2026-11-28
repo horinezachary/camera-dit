@@ -81,6 +81,7 @@ app.whenReady().then(async () => {
 
   core = new AppCore({
     dataDir,
+    builtInClients: builtInClients(),
     secrets: new EncryptedFileSecretStore(join(dataDir, 'secrets.bin'), {
       available: () => safeStorage.isAsyncEncryptionAvailable(),
       encrypt: (s) => safeStorage.encryptStringAsync(s),
@@ -133,3 +134,18 @@ app.on('before-quit', (e) => {
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
+
+/**
+ * Sign-in apps baked in at build time. The release build replaces each process.env name below with the value of the
+ * matching GitHub Actions secret; when running from source they come from the environment. Whatever ships in an app
+ * can be read out of it, so only values that are safe to ship belong here: client IDs, Google's desktop-app secret
+ * (which Google doesn't treat as secret) and Box's secret (Box requires it; it can be rotated in the Box console).
+ */
+function builtInClients() {
+  const v = (s: string | undefined) => (s ?? '').trim();
+  return {
+    box: { clientId: v(process.env.DIT_BOX_CLIENT_ID), secret: v(process.env.DIT_BOX_CLIENT_SECRET) },
+    gdrive: { clientId: v(process.env.DIT_GOOGLE_CLIENT_ID), secret: v(process.env.DIT_GOOGLE_CLIENT_SECRET) },
+    onedrive: { clientId: v(process.env.DIT_MICROSOFT_CLIENT_ID), tenant: v(process.env.DIT_MICROSOFT_TENANT) || undefined }
+  };
+}

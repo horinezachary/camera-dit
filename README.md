@@ -41,7 +41,9 @@ kept in the app's data folder.
 
 ## Sign-in apps
 
-Each cloud service signs in through an app your organisation registers once. Put its details in **Settings**.
+Each cloud service signs in through an app your organisation registers once. A release build can carry these apps
+built in (see "Building installers"), so operators never type them; any client ID entered in **Settings** replaces
+the built-in one for that service. When running from source, the same `DIT_*` environment variables supply them.
 
 - **Box**: a Custom App with *User Authentication (OAuth 2.0)*. Redirect URI `http://127.0.0.1:53682/callback`
   (change the port in Settings if it clashes). Scopes: read and write all files and folders. Copy the client ID and
