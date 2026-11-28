@@ -66,6 +66,12 @@ describe('OneDrive and SharePoint', () => {
     expect(u.searchParams.get('code_challenge')).toBeTruthy();
   });
 
+  it('signs personal accounts in through consumers, without asking for SharePoint', () => {
+    const u = new URL(buildAuthorizeUrl(microsoftOAuth('cid', 'contoso.onmicrosoft.com', true), 'http://localhost:5555/cb').url);
+    expect(u.pathname).toBe('/consumers/oauth2/v2.0/authorize');
+    expect(u.searchParams.get('scope')).toBe('offline_access User.Read Files.ReadWrite.All');
+  });
+
   it('splits only recordings near the 250 GB limit', () => {
     const p = onedrivePreset('o', 'O', 'D', 'F', 'Folder', 'k');
     expect(effectivePartBytes(p)).toBe(237.5e9);

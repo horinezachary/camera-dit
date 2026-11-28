@@ -493,7 +493,7 @@ export class AppCore extends EventEmitter implements CoreApi {
 
   // ---- destinations and sign-in ----
 
-  private provider(kind: CloudKind): OAuthProvider {
+  private provider(kind: CloudKind, personal = false): OAuthProvider {
     const c = this.settings.clients;
     const b = this.builtIn;
     // A client ID typed in Settings wins; otherwise the app built into this release is used.
@@ -503,15 +503,15 @@ export class AppCore extends EventEmitter implements CoreApi {
         : kind === 'gdrive'
           ? googleOAuth(c.gdrive.clientId || b.gdrive?.clientId || '')
           : c.onedrive.clientId
-            ? microsoftOAuth(c.onedrive.clientId, c.onedrive.tenant || 'organizations')
-            : microsoftOAuth(b.onedrive?.clientId ?? '', b.onedrive?.tenant || c.onedrive.tenant || 'organizations');
+            ? microsoftOAuth(c.onedrive.clientId, c.onedrive.tenant || 'organizations', personal)
+            : microsoftOAuth(b.onedrive?.clientId ?? '', b.onedrive?.tenant || c.onedrive.tenant || 'organizations', personal);
     if (!base.clientId) throw new Error(`Add the ${KIND_NAMES[kind]} app's client ID in Settings first.`);
     return this.opts.providers?.[kind]?.(base) ?? base;
   }
 
   /** The provider with its client secret, read from the keychain when it is needed. */
-  private async providerWithSecret(kind: CloudKind): Promise<OAuthProvider> {
-    const p = this.provider(kind);
+  private async providerWithSecret(kind: CloudKind, personal = false): Promise<OAuthProvider> {
+    const p = this.provider(kind, personal);
     if (kind === 'onedrive') return p;
     // The built-in secret only ever goes with the built-in client ID, never with one typed in Settings.
     if (!this.settings.clients[kind].clientId) return { ...p, clientSecret: this.builtIn[kind]?.secret };
@@ -523,7 +523,9 @@ export class AppCore extends EventEmitter implements CoreApi {
     let t = this.tokens.get(accountKey);
     if (!t) {
       const kind = accountKey.split(':')[0] as CloudKind;
-      t = new TokenSource(await this.providerWithSecret(kind), this.opts.secrets, `token:${accountKey}`, this.opts.fetchFn);
+      // A personal Microsoft account refreshes through the same sign-in it was made with.
+      const personal = this.settings.accounts.find((a) => a.key === accountKey)?.personal === true;
+      t = new TokenSource(await this.providerWithSecret(kind, personal), this.opts.secrets, `token:${accountKey}`, this.opts.fetchFn);
       this.tokens.set(accountKey, t);
     }
     return t;
@@ -587,8 +589,9 @@ export class AppCore extends EventEmitter implements CoreApi {
     return { ...p, where, problem };
   }
 
-  async signIn(kind: CloudKind): Promise<AccountView> {
-    const provider = await this.providerWithSecret(kind);
+  async signIn(kind: CloudKind, opts: { personal?: boolean } = {}): Promise<AccountView> {
+    const personal = kind === 'onedrive' && opts?.personal === true;
+    const provider = await this.providerWithSecret(kind, personal);
     const set = await browserSignIn(provider, this.opts.openExternal, { port: kind === 'box' ? this.settings.clients.box.redirectPort : 0, fetchFn: this.opts.fetchFn });
     // Save under a temporary key to ask the service who signed in, then keep it under that name.
     const temp = new TokenSource(provider, this.opts.secrets, `token:${kind}:pending`, this.opts.fetchFn);
@@ -597,15 +600,19 @@ export class AppCore extends EventEmitter implements CoreApi {
     try {
       if (kind === 'box') label = (await new BoxClient(temp, { fetchFn: this.opts.fetchFn, ...this.opts.clientOptions?.box }).me()).login;
       else if (kind === 'gdrive') label = (await new GoogleDriveClient(temp, { fetchFn: this.opts.fetchFn, ...this.opts.clientOptions?.gdrive }).about()).user.emailAddress;
-      else label = (await new GraphClient(temp, { fetchFn: this.opts.fetchFn, ...this.opts.clientOptions?.onedrive }).me()).userPrincipalName;
+      else {
+        const me = await new GraphClient(temp, { fetchFn: this.opts.fetchFn, ...this.opts.clientOptions?.onedrive }).me();
+        label = me.userPrincipalName || me.mail || me.displayName;
+      }
     } finally {
       await this.opts.secrets.delete(`token:${kind}:pending`);
     }
-    const key = `${kind}:${label.toLowerCase()}`;
+    // A personal and a work account can share an email address, so they are kept apart.
+    const key = `${kind}:${personal ? 'personal:' : ''}${label.toLowerCase()}`;
     const real = new TokenSource(provider, this.opts.secrets, `token:${key}`, this.opts.fetchFn);
     await real.save(set);
     this.tokens.set(key, real);
-    const account: AccountView = { key, kind, label };
+    const account: AccountView = personal ? { key, kind, label, personal } : { key, kind, label };
     this.settings.accounts = [...this.settings.accounts.filter((a) => a.key !== key), account];
     await this.saveSettingsFile();
     this.changed();

@@ -94,9 +94,13 @@ the built-in one for that service. When running from source, the same `DIT_*` en
   **API key** in the same project, restricted to the Google Picker API and to the website that hosts the picker page
   (HTTP referrer `https://horinezachary.github.io/*`), and enter it as the Google API key (`DIT_GOOGLE_API_KEY` in
   builds).
-- **Microsoft**: an app registration in Entra ID, platform *Mobile and desktop applications* with redirect URI
-  `http://127.0.0.1/callback` (Microsoft ignores the port for it), and *Allow public client flows* on. Delegated permissions: `Files.ReadWrite.All`,
-  `Sites.ReadWrite.All`, `User.Read`, `offline_access`. Copy the client (application) ID and the tenant.
+- **Microsoft**: an app registration in Entra ID with *Supported account types* set to *Accounts in any
+  organizational directory and personal Microsoft accounts*, platform *Mobile and desktop applications* with
+  redirect URI `http://127.0.0.1/callback` (Microsoft ignores the port for it), and *Allow public client flows* on.
+  Delegated permissions: `Files.ReadWrite.All`, `Sites.ReadWrite.All`, `User.Read`, `offline_access`. Copy the
+  client (application) ID. Work and school accounts from any organisation can sign in; set a tenant only to limit
+  sign-in to one. Personal accounts (Outlook.com, personal OneDrive) sign in with **Personal Microsoft account** on
+  the Destinations page. They get their own OneDrive but no SharePoint, and the app doesn't ask them for it.
 
 Client secrets and every sign-in are kept encrypted with a key held by the system keychain.
 
