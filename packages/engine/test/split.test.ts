@@ -38,6 +38,12 @@ async function itemFor(path: string): Promise<JobItem> {
   };
 }
 
+/** Video frames in a file, counted packet by packet. A container's duration can run a little long when its last
+ * audio packet ends after its last picture, so it isn't used for this. */
+function videoFrames(path: string): number {
+  return Number(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-count_packets', '-show_entries', 'stream=nb_read_packets', '-of', 'csv=p=0', path]).toString().trim());
+}
+
 /** Decodes the whole file; ffmpeg prints nothing when every frame decodes. */
 function decodeErrors(path: string): string {
   return execFileSync('ffmpeg', ['-v', 'error', '-i', path, '-f', 'null', '-'], { stdio: ['ignore', 'pipe', 'pipe'] }).toString();
@@ -66,9 +72,9 @@ async function splitAndCheck(path: string, divisor: number) {
       expect(m.startTimecode).toBe(p.startTimecode);
       expect(timecodeToFrames(m.startTimecode!, m.fps!)).toBe(timecodeToFrames(src.startTimecode, src.fps!)! + frames);
     }
-    frames += Math.round(m.duration! * m.fps!);
+    frames += videoFrames(p.path);
   }
-  expect(frames).toBe(Math.round(src.duration! * src.fps!));
+  expect(frames).toBe(videoFrames(path));
   return res;
 }
 
