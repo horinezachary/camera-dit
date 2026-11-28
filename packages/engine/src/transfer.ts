@@ -21,6 +21,7 @@ import { compareHashes, type HashAlgo, type Hashes } from './hash.js';
 import type { Delivery, DeliveredFile, Job, JobItem, JobStore, SplitPart } from './jobs.js';
 import { buildManifest, checksumList, sidecarLine } from './manifest.js';
 import { expandFolder, expandName, joinRel, localDate, uniqueName, type NameContext } from './naming.js';
+import { renderReportHtml, reportBaseName, type ReportOptions } from './report.js';
 
 export interface Splitter {
   /** Whether this file's format can be cut into playable parts. */
@@ -47,6 +48,8 @@ export interface TransferOptions {
   /** Jobs at once. Two jobs on the same drive never run together. */
   maxJobs?: number;
   splitter?: Splitter;
+  /** Writes a branded transfer report to each destination when set. */
+  report?: ReportOptions;
 }
 
 export type TransferStage = 'reading' | 'verifying' | 'source-check' | 'splitting' | 'sending';
@@ -247,6 +250,7 @@ export class TransferRunner extends EventEmitter {
       job = this.store.get(jobId)!;
 
       for (const destId of job.destinationIds) await this.writeManifest(job, destId);
+      for (const destId of job.destinationIds) await this.writeReport(job, destId).catch((err) => this.emit('warning', job, `The report for ${this.dest(destId).preset.name} could not be written: ${err instanceof Error ? err.message : err}`));
 
       const failed = job.items.flatMap((it) => Object.entries(it.deliveries).filter(([, d]) => d.status === 'failed').map(([id, d]) => `${it.title} to ${this.dest(id).preset.name}: ${d.error}`));
       job = await this.update(job, (j) => {
@@ -479,6 +483,27 @@ export class TransferRunner extends EventEmitter {
       if (sc.sha256 && f.hashes.sha256) await d.writeFile(`${f.relPath}.sha256`, sidecarLine(f.hashes.sha256, name));
       if (sc.md5 && f.hashes.md5) await d.writeFile(`${f.relPath}.md5`, sidecarLine(f.hashes.md5, name));
     }
+  }
+
+  private async writeReport(job: Job, destId: string): Promise<void> {
+    const opts = this.opts.report;
+    if (!opts) return;
+    const d = this.dest(destId);
+    if (!job.items.some((it) => it.deliveries[destId]?.status === 'verified')) return;
+    const folder = this.folderFor(job, destId);
+    const html = await renderReportHtml({
+      job,
+      destinationId: destId,
+      destinationName: d.preset.name,
+      branding: opts.branding(),
+      folder,
+      manifestName: `${manifestBaseName(job)}.json`,
+      operator: opts.operator?.(),
+      shareLink: d.shareLink ? await d.shareLink(folder).catch(() => null) : null
+    });
+    const base = joinRel(folder, reportBaseName(job));
+    if (opts.pdf) await d.writeFile(`${base}.pdf`, await opts.pdf(html));
+    else await d.writeFile(`${base}.html`, html);
   }
 
   private async writeManifest(job: Job, destId: string): Promise<void> {

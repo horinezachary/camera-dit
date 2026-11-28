@@ -49,6 +49,11 @@ export interface JobItem {
   id: string;
   recordingId: string;
   title: string;
+  /** For the report: the recording's card details. */
+  recordingTitle?: string;
+  typeLabel?: string;
+  duration?: number | null;
+  thumbnail?: string;
   sourcePath: string;
   size: number;
   /** What the scan learned about the file; decides whether and how it can be split. */

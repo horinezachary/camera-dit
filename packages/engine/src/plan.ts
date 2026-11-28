@@ -23,6 +23,10 @@ export function jobFromRecordings(req: JobRequest): NewJob {
       items.push({
         recordingId: rec.id,
         title: f.role === 'main' ? rec.title : f.path.split(/[\\/]/).pop()!.replace(/\.[^.]+$/, ''),
+        recordingTitle: rec.title,
+        typeLabel: f.media?.label ?? (f.role === 'sidecar' ? 'Final Cut XML' : rec.typeLabel),
+        duration: f.media?.duration ?? null,
+        ...(f.role === 'main' && rec.thumbnails[0] ? { thumbnail: rec.thumbnails[0] } : {}),
         sourcePath: f.path,
         size: f.size,
         ...(f.media
