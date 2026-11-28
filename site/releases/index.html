@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Releases · HorineTech Camera DIT</title>
+<meta name="description" content="Download HorineTech Camera DIT for macOS and Windows, and see what changed in each version.">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="icon" href="../favicon.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+<header class="site">
+  <div class="wrap">
+    <a class="brand" href="../"><img src="../icon.svg" alt="" width="32" height="32">HorineTech Camera DIT</a>
+    <nav class="site" aria-label="Site">
+      <a href="./" aria-current="page">Releases</a>
+      <a href="../privacy/">Privacy</a>
+      <a href="../terms/">Terms</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <article class="doc releases">
+    <h1>Releases</h1>
+    <p class="meta">Installers for macOS and Windows. The app checks for new versions itself and offers to install them when no transfer is running.</p>
+
+    <div id="latest" class="latest" hidden></div>
+    <div id="list"></div>
+    <p id="status" class="muted">Loading releases…</p>
+    <noscript><p>Turn on JavaScript to see the list here, or see every release <a href="https://github.com/horinezachary/camera-dit/releases">on GitHub</a>.</p></noscript>
+    <p class="small muted">Every version and file is also <a href="https://github.com/horinezachary/camera-dit/releases">on GitHub</a>.</p>
+  </article>
+</main>
+<footer class="site">
+  <div class="wrap">
+    <span>HorineTech Camera DIT, a transfer tool for show recordings.</span>
+    <span><a href="../releases/">Releases</a> · <a href="../privacy/">Privacy</a> · <a href="../terms/">Terms</a> · <a href="mailto:support@horinetech.com">Contact</a></span>
+  </div>
+</footer>
+<script>
+// The list comes from GitHub Releases when the page loads, so a new version shows up here as soon as the release
+// workflow publishes it. Everything from GitHub is added as text, never as HTML.
+(function () {
+  var REPO = 'horinezachary/camera-dit';
+  var REPO_URL = 'https://github.com/' + REPO + '/';
+  var status = document.getElementById('status');
+  var latestEl = document.getElementById('latest');
+  var listEl = document.getElementById('list');
+
+  function el(tag, attrs, children) {
+    var e = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) {
+      if (k === 'class') e.className = attrs[k];
+      else e.setAttribute(k, attrs[k]);
+    });
+    [].concat(children || []).forEach(function (c) {
+      if (c != null) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
+    });
+    return e;
+  }
+
+  // Only the installers people need; the .zip, .blockmap and .yml files are for the app's own updater.
+  var KINDS = [
+    { test: /-arm64\.dmg$/, label: 'macOS, Apple silicon', note: 'M1 and later' },
+    { test: /^(?!.*-arm64).*\.dmg$/, label: 'macOS, Intel', note: '' },
+    { test: /setup.*\.exe$/i, label: 'Windows', note: '64-bit installer' }
+  ];
+
+  function installers(release) {
+    var out = [];
+    KINDS.forEach(function (k) {
+      var a = release.assets.filter(function (x) { return k.test.test(x.name); })[0];
+      if (a) out.push({ kind: k, asset: a });
+    });
+    return out;
+  }
+
+  function size(n) {
+    return n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : Math.round(n / 1e6) + ' MB';
+  }
+
+  function date(s) {
+    return new Date(s).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
+  }
+
+  function version(r) {
+    return 'Version ' + r.tag_name.replace(/^v/, '');
+  }
+
+  function safeLink(url) {
+    return typeof url === 'string' && url.indexOf(REPO_URL) === 0 ? url : null;
+  }
+
+  // GitHub's generated notes: "## What's Changed", "* title by @someone in <PR url>", "**Full Changelog**: <url>".
+  function notes(body) {
+    var box = el('div', { class: 'notes' });
+    var ul = null;
+    (body || '').split(/\r?\n/).forEach(function (line) {
+      line = line.trim();
+      if (!line) return;
+      var item = /^[*-]\s+(.*)$/.exec(line);
+      if (item) {
+        var text = item[1];
+        var m = /^(.*?)(?: by @[\w-]+)?(?: in (https:\/\/\S+))?$/.exec(text);
+        // Drop the commit-type prefix ("feat: ", "fix(app): ") that release notes don't need.
+        var title = (m ? m[1] : text).replace(/^[a-z]+(\([^)]*\))?!?:\s*/, '');
+        title = title.charAt(0).toUpperCase() + title.slice(1);
+        var link = m && safeLink(m[2]);
+        var pr = link && /\/pull\/(\d+)$/.exec(link);
+        if (!ul) box.appendChild((ul = el('ul')));
+        ul.appendChild(el('li', null, [title, link ? ' ' : null, link ? el('a', { href: link }, pr ? '#' + pr[1] : 'link') : null]));
+        return;
+      }
+      ul = null;
+      var head = /^#+\s+(.*)$/.exec(line);
+      if (head) {
+        if (/what's changed/i.test(head[1])) return;
+        box.appendChild(el('h4', null, head[1]));
+        return;
+      }
+      var full = /^\*\*Full Changelog\*\*:\s*(\S+)/.exec(line);
+      if (full) {
+        var u = safeLink(full[1]);
+        if (u) box.appendChild(el('p', { class: 'small' }, el('a', { href: u }, 'All changes in this version')));
+        return;
+      }
+      box.appendChild(el('p', null, line.replace(/\*\*/g, '')));
+    });
+    return box;
+  }
+
+  function downloads(release, big) {
+    var files = installers(release);
+    if (!files.length) return el('p', { class: 'small muted' }, 'No installers yet. They appear here once the build finishes.');
+    return el('div', { class: big ? 'downloads big' : 'downloads' }, files.map(function (f) {
+      return el('a', { class: big ? 'btn download primary' : 'btn download', href: f.asset.browser_download_url }, [
+        el('span', null, f.kind.label),
+        el('small', null, [f.kind.note, f.kind.note ? ' · ' : '', size(f.asset.size)].join(''))
+      ]);
+    }));
+  }
+
+  function show(releases) {
+    releases = releases.filter(function (r) { return !r.draft; });
+    if (!releases.length) {
+      status.textContent = 'No releases yet.';
+      return;
+    }
+    status.hidden = true;
+    var latest = releases.filter(function (r) { return !r.prerelease && installers(r).length; })[0] || releases[0];
+
+    latestEl.hidden = false;
+    latestEl.appendChild(el('h2', null, ['Latest: ', version(latest)]));
+    latestEl.appendChild(el('p', { class: 'meta' }, 'Released ' + date(latest.published_at)));
+    latestEl.appendChild(downloads(latest, true));
+    latestEl.appendChild(el('p', { class: 'small muted' }, 'Windows may warn that the installer is from an unknown publisher until Windows builds are signed. Choose More info, then Run anyway.'));
+
+    listEl.appendChild(el('h2', null, 'All versions'));
+    releases.forEach(function (r) {
+      var page = safeLink(r.html_url);
+      listEl.appendChild(el('section', { class: 'release', id: r.tag_name }, [
+        el('h3', null, [version(r), r.prerelease ? el('span', { class: 'tag' }, 'Pre-release') : null, r === latest ? el('span', { class: 'tag ok' }, 'Latest') : null]),
+        el('p', { class: 'meta' }, [date(r.published_at), page ? ' · ' : '', page ? el('a', { href: page }, 'On GitHub') : null]),
+        r === latest ? null : downloads(r, false),
+        notes(r.body)
+      ]));
+    });
+  }
+
+  fetch('https://api.github.com/repos/' + REPO + '/releases?per_page=30', { headers: { accept: 'application/vnd.github+json' } })
+    .then(function (res) {
+      if (!res.ok) throw new Error(String(res.status));
+      return res.json();
+    })
+    .then(show)
+    .catch(function () {
+      status.textContent = '';
+      status.appendChild(document.createTextNode("Couldn't load the list right now. "));
+      status.appendChild(el('a', { href: REPO_URL + 'releases' }, 'See the releases on GitHub'));
+      status.appendChild(document.createTextNode('.'));
+    });
+})();
+</script>
+</body>
+</html>

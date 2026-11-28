@@ -224,7 +224,8 @@ release.
 
 ## Website
 
-`site/` is the project's GitHub Pages site: a home page and the privacy policy and terms of use that the Box, Google
+`site/` is the project's GitHub Pages site: a home page, a releases page that lists GitHub Releases live (so it never
+needs editing for a new version), the Google folder picker page, and the privacy policy and terms of use that the Box, Google
 and Microsoft app registrations link to. `.github/workflows/pages.yml` publishes it when it changes on main, once
 Pages is set to deploy from GitHub Actions (Settings > Pages > Source). Keep the privacy page in step with what the
 app does with sign-ins and files.
