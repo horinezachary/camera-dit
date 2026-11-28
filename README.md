@@ -39,6 +39,10 @@ the verified copy, never from the source drive, and every delivery of it is hash
 proxy can't be made (ProRes RAW, for one, can't be decoded here) the recording is still delivered and the Queue says
 why there is no proxy. Macs use the hardware encoder.
 
+Each proxy gets its own name. Recordings that share a name apart from the extension (`A001.mov` and `A001.mp4`) get
+`A001_proxy.mov` and `A001_proxy (2).mov`, and a proxy never replaces a file that is already in the folder. The reason
+shown for a missing proxy, in the Queue and the report, names files but not the folders on this computer.
+
 ## ASC MHL
 
 A folder destination can keep an [ASC MHL](https://theasc.com/society/ascmitc/asc-media-hash-list) history in each
@@ -46,6 +50,10 @@ delivery folder: an `ascmhl` folder with one hash list per transfer and a chain 
 by the `ascmhl` tool, Silverstack, ShotPut Pro and the like. Each transfer adds a generation listing what it put
 there: recordings or parts, proxies, checksum files, the manifest and the report. ASC MHL has no SHA-256, so when a
 history is on the source read also takes MD5, in the same pass.
+
+A history that is already in the folder is checked before it is added to: every earlier hash list must still match
+its fingerprint in the chain file. If one doesn't, or the chain can't be read in full, the history is left exactly as
+it is and the Queue shows a warning. The transfer itself is not affected.
 
 ## Running the app
 

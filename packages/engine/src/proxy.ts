@@ -4,7 +4,7 @@
 // hashed like any delivered file, so each upload of it is checked too.
 
 import { mkdir, rm, stat } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { basename, dirname } from 'node:path';
 import { hashFile, type HashAlgo, type Hashes } from './hash.js';
 import type { JobItem } from './jobs.js';
 import { run, ToolError, tools } from './tools.js';
@@ -34,6 +34,17 @@ export interface FfmpegProxyOptions {
   maxHeight?: number;
   /** Use the Mac's hardware encoder where there is one. */
   hardware?: boolean;
+}
+
+/** The last thing ffmpeg said that isn't a progress line, with file paths cut down to file names. */
+export function toolReason(err: ToolError, paths: string[]): string {
+  const lines = err.stderr
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l && !/^[a-z0-9_]+=/.test(l));
+  let last = lines.pop() ?? `it stopped with code ${err.code ?? 'none'}`;
+  for (const p of paths) last = last.split(p).join(basename(p));
+  return last.replace(/^\[[^\]]*\]\s*/, '');
 }
 
 export class FfmpegProxyMaker implements ProxyMaker {
@@ -74,7 +85,8 @@ export class FfmpegProxyMaker implements ProxyMaker {
         if (opts.signal.aborted || !(err instanceof ToolError)) throw err;
       }
     }
-    if (lastErr) throw lastErr;
+    // The reason is shown in the Queue and printed in the report, so it says what went wrong and not where things are.
+    if (lastErr) throw lastErr instanceof ToolError ? new Error(`ffmpeg could not convert it: ${toolReason(lastErr, [input, outPath])}`) : lastErr;
     const { bytes: _bytes, ...hashes } = await hashFile(outPath, algos, { signal: opts.signal });
     return { path: outPath, size: (await stat(outPath)).size, hashes };
   }

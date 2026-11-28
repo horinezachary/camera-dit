@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, readdir, readFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -9,6 +9,8 @@ import {
   JobStore,
   MHL_CHAIN,
   MHL_FOLDER,
+  MhlHistoryError,
+  ToolError,
   TransferRunner,
   addMhlGeneration,
   c4Id,
@@ -20,7 +22,11 @@ import {
   reportBranding,
   proxyRelPath,
   scanVolume,
-  type Modifications
+  toolReason,
+  type Modifications,
+  type SendContext,
+  type SendFile,
+  type SendResult
 } from '../src/index.js';
 import { FakeCloud, preset } from './fakes.js';
 import { makeClip } from './media.js';
@@ -69,6 +75,224 @@ describe('ASC MHL', () => {
     if (hasXmllint) {
       for (const f of [first, second, MHL_CHAIN]) execFileSync('xmllint', ['--noout', join(dir, MHL_FOLDER, f)]);
     }
+  });
+});
+
+describe('an ASC MHL history that is already there', () => {
+  const one = [{ path: 'A.mov', size: 1, hashes: { md5: '0cc175b9c0f1b6a831c399e269772661' } }];
+  const info = { tool: 'camera-dit', toolVersion: '0.1.0', host: 'mac' };
+  const snapshot = async () => Object.fromEntries(await Promise.all((await readdir(join(dir, MHL_FOLDER))).sort().map(async (n) => [n, await readFile(join(dir, MHL_FOLDER, n), 'utf8')] as const)));
+
+  it('is not added to when a hash list no longer matches its fingerprint', async () => {
+    const first = await addMhlGeneration(dir, 'Day 1', one, info);
+    await addMhlGeneration(dir, 'Day 1', one, { ...info, now: new Date(Date.now() + 5000) });
+    await writeFile(join(dir, MHL_FOLDER, first), (await readFile(join(dir, MHL_FOLDER, first), 'utf8')).replace('0cc175b9', 'ffffffff'));
+    const before = await snapshot();
+    await expect(addMhlGeneration(dir, 'Day 1', one, { ...info, now: new Date(Date.now() + 9000) })).rejects.toThrow(/generation 1's hash list .* was changed after it was written/);
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it('is not added to when a listed hash list is missing, or the chain names a file outside the folder', async () => {
+    await addMhlGeneration(dir, 'Day 1', one, info);
+    const chainPath = join(dir, MHL_FOLDER, MHL_CHAIN);
+    const chain = await readFile(chainPath, 'utf8');
+    await writeFile(chainPath, chain.replace(/<path>[^<]+<\/path>/, '<path>0001_gone.mhl</path>'));
+    await expect(addMhlGeneration(dir, 'Day 1', one, info)).rejects.toThrow(/is missing/);
+    await writeFile(chainPath, chain.replace(/<path>[^<]+<\/path>/, '<path>../../secret.mhl</path>'));
+    await expect(addMhlGeneration(dir, 'Day 1', one, info)).rejects.toThrow(MhlHistoryError);
+  });
+
+  it('is not rewritten when the chain holds anything this app would lose', async () => {
+    await addMhlGeneration(dir, 'Day 1', one, info);
+    const chainPath = join(dir, MHL_FOLDER, MHL_CHAIN);
+    const chain = await readFile(chainPath, 'utf8');
+    for (const odd of [chain.replace('</ascmhldirectory>', '<note>kept by another tool</note></ascmhldirectory>'), chain.replace('sequencenr="1"', 'sequencenr="1" extra="x"'), chain.replace('</hashlist>', '')]) {
+      await writeFile(chainPath, odd);
+      const before = await snapshot();
+      await expect(addMhlGeneration(dir, 'Day 1', one, info)).rejects.toThrow(MhlHistoryError);
+      expect(await snapshot()).toEqual(before);
+    }
+  });
+
+  it('reads the chain the way the reference tool writes it', async () => {
+    const first = await addMhlGeneration(dir, 'Day 1', one, info);
+    const chainPath = join(dir, MHL_FOLDER, MHL_CHAIN);
+    // lxml writes the header with single quotes and may leave no final newline.
+    await writeFile(chainPath, (await readFile(chainPath, 'utf8')).replace('<?xml version="1.0" encoding="UTF-8"?>', "<?xml version='1.0' encoding='UTF-8'?>").trimEnd());
+    const second = await addMhlGeneration(dir, 'Day 1', one, { ...info, now: new Date(Date.now() + 5000) });
+    expect(second).toMatch(/^0002_/);
+    const chain = await readFile(chainPath, 'utf8');
+    expect([...chain.matchAll(/<path>([^<]+)<\/path>/g)].map((m) => m[1])).toEqual([first, second]);
+  });
+
+  it('turns away a chain made to tie the app up, quickly', async () => {
+    await mkdir(join(dir, MHL_FOLDER));
+    const chainPath = join(dir, MHL_FOLDER, MHL_CHAIN);
+    // Unclosed entries made the old pattern search take minutes; too many closed ones is past the size limit.
+    for (const text of ['<hashlist>'.repeat(300_000), '<hashlist sequencenr="1"><path>a.mhl</path><c4>c4xxxxxxxxxxxxxxxxxxxxxxxx</c4></hashlist>\n'.repeat(60_000)]) {
+      await writeFile(chainPath, text);
+      const t = Date.now();
+      await expect(addMhlGeneration(dir, 'Day 1', one, info)).rejects.toThrow(MhlHistoryError);
+      expect(Date.now() - t).toBeLessThan(2000);
+    }
+  });
+
+  it('turns away generation numbers no real history reaches', async () => {
+    await mkdir(join(dir, MHL_FOLDER));
+    await writeFile(join(dir, MHL_FOLDER, `${'9'.repeat(40)}_x_2026-11-28_000000Z.mhl`), '');
+    await expect(addMhlGeneration(dir, 'Day 1', one, info)).rejects.toThrow(/generation number/);
+    expect((await readdir(join(dir, MHL_FOLDER))).some((n) => n.startsWith('Infinity'))).toBe(false);
+  });
+
+  it.skipIf(process.platform === 'win32')('is not followed when its folder is a link', async () => {
+    await mkdir(join(dir, 'elsewhere'));
+    await symlink(join(dir, 'elsewhere'), join(dir, MHL_FOLDER));
+    await expect(addMhlGeneration(dir, 'Day 1', one, info)).rejects.toThrow(/a link or a file/);
+    expect(await readdir(join(dir, 'elsewhere'))).toEqual([]);
+  });
+});
+
+/** A cloud that takes recordings but refuses every proxy, after starting an upload session for it. */
+class NoProxyCloud extends FakeCloud {
+  override async send(file: SendFile, ctx: SendContext): Promise<SendResult> {
+    if (!file.relPath.includes('Proxies/')) return super.send(file, ctx);
+    await ctx.saveCheckpoint({ uploadUrl: 'https://upload.example/session-1' });
+    throw new Error('ECONNRESET');
+  }
+}
+
+describe('proxy names and failures', () => {
+  it('gives recordings that differ only by extension their own proxies, and never replaces a file that is there', async () => {
+    const drive = join(dir, 'drive');
+    makeClip(join(drive, 'A001.mov'), { seconds: 1, timecode: '01:00:00:00' });
+    makeClip(join(drive, 'A001.mp4'), { seconds: 2, codec: 'h264', timecode: '02:00:00:00' });
+    makeClip(join(drive, 'B001.mov'), { seconds: 1, timecode: '03:00:00:00' });
+    const recs = await scanVolume(await describeFolder(drive, 'drive', null, true));
+    const mods: Modifications = { split: false, renameTemplate: null, folderTemplate: 'Day 1', sidecars: { sha256: true, md5: false }, proxies: true, mhl: true };
+    const raid = new FolderDestination(preset({ id: 'raid', kind: 'folder', config: { path: join(dir, 'raid') }, modifications: mods }));
+    const box = new FakeCloud(preset({ id: 'box', kind: 'box', modifications: { ...mods, mhl: false } }));
+    // Something is already in the folder under the name B001's proxy would take.
+    const proxies = join(dir, 'raid', 'Day 1', 'Proxies');
+    await mkdir(proxies, { recursive: true });
+    await writeFile(join(proxies, 'B001_proxy.mov'), 'an earlier delivery');
+    const store = new JobStore(join(dir, 'jobs'));
+    await store.load();
+    const r = new TransferRunner(store, { stagingDir: join(dir, 'staging'), proxyMaker: new FfmpegProxyMaker({ hardware: false }), retryDelayMs: 1 });
+    r.setDestination(raid);
+    r.setDestination(box);
+    const job = await store.create(jobFromRecordings({ recordings: recs, destinations: [raid, box] }));
+    r.start();
+    const done = await r.waitFor(job.id);
+    await r.stop();
+    expect(done.status).toBe('done');
+
+    expect(await readFile(join(proxies, 'B001_proxy.mov'), 'utf8')).toBe('an earlier delivery');
+    for (const id of ['raid', 'box']) {
+      const rels = done.items.map((it) => it.deliveries[id].proxy!.relPath);
+      expect(new Set(rels).size).toBe(3);
+      expect(rels.filter((p) => p.startsWith('Day 1/Proxies/A001_proxy')).sort()).toEqual(['Day 1/Proxies/A001_proxy (2).mov', 'Day 1/Proxies/A001_proxy.mov']);
+    }
+    expect(done.items.find((it) => it.title === 'B001')!.deliveries.raid.proxy!.relPath).toBe('Day 1/Proxies/B001_proxy (2).mov');
+    // Every proxy recorded as verified is the file that is there.
+    for (const it of done.items) {
+      const p = it.deliveries.raid.proxy!;
+      expect((await hashFile(join(dir, 'raid', ...p.relPath.split('/')), [])).sha256).toBe(p.hashes.sha256);
+      expect(box.stored.get(it.deliveries.box.proxy!.relPath)?.length).toBe(p.size);
+    }
+    // And the folder's history lists each file once.
+    const mhlDir = join(dir, 'raid', 'Day 1', MHL_FOLDER);
+    const lists = (await readdir(mhlDir)).filter((n) => n.endsWith('.mhl'));
+    const paths = parseHashList(await readFile(join(mhlDir, lists[0]), 'utf8')).map((f) => f.path);
+    expect(new Set(paths).size).toBe(paths.length);
+  });
+
+  it('keeps the proxy where it was planned when a job is run again', async () => {
+    const drive = join(dir, 'drive');
+    makeClip(join(drive, 'A001.mov'), { seconds: 1 });
+    const recs = await scanVolume(await describeFolder(drive, 'drive', null, true));
+    const mods: Modifications = { split: false, renameTemplate: null, folderTemplate: '', sidecars: { sha256: false, md5: false }, proxies: true };
+    const box = new FakeCloud(preset({ id: 'box', kind: 'box', modifications: mods }));
+    const store = new JobStore(join(dir, 'jobs'));
+    await store.load();
+    const r = new TransferRunner(store, { stagingDir: join(dir, 'staging'), proxyMaker: new FfmpegProxyMaker({ hardware: false }), retryDelayMs: 1 });
+    r.setDestination(box);
+    const job = await store.create(jobFromRecordings({ recordings: recs, destinations: [box] }));
+    r.start();
+    const done = await r.waitFor(job.id);
+    expect(done.items[0].deliveries.box.proxyPlannedRelPath).toBe('Proxies/A001_proxy.mov');
+    expect(done.items[0].deliveries.box.proxy!.relPath).toBe('Proxies/A001_proxy.mov');
+    // A second drive with a recording of the same name gets the next free proxy name, as its recording does.
+    const drive2 = join(dir, 'drive2');
+    makeClip(join(drive2, 'A001.mp4'), { seconds: 1, codec: 'h264' });
+    const job2 = await store.create(jobFromRecordings({ recordings: await scanVolume(await describeFolder(drive2, 'drive2', null, true)), destinations: [box] }));
+    r.poke();
+    const done2 = await r.waitFor(job2.id);
+    await r.stop();
+    expect(done2.items[0].deliveries.box.proxy!.relPath).toBe('Proxies/A001_proxy (2).mov');
+  });
+
+  it('drops the upload session of a proxy it has given up on', async () => {
+    const drive = join(dir, 'drive');
+    makeClip(join(drive, 'Keynote.mov'), { seconds: 1 });
+    const recs = await scanVolume(await describeFolder(drive, 'drive', null, true));
+    const cloud = new NoProxyCloud(preset({ id: 'od', kind: 'onedrive', modifications: { split: false, renameTemplate: null, folderTemplate: '', sidecars: { sha256: true, md5: false }, proxies: true } }));
+    const store = new JobStore(join(dir, 'jobs'));
+    await store.load();
+    const r = new TransferRunner(store, { stagingDir: join(dir, 'staging'), retryDelayMs: 1, proxyMaker: new FfmpegProxyMaker({ hardware: false }) });
+    r.setDestination(cloud);
+    const job = await store.create(jobFromRecordings({ recordings: recs, destinations: [cloud] }));
+    r.start();
+    const done = await r.waitFor(job.id);
+    await r.stop();
+    expect(done.status).toBe('done');
+    const del = done.items[0].deliveries.od;
+    expect(del.status).toBe('verified');
+    expect(del.proxyError).toBe('ECONNRESET');
+    expect(del.proxyCheckpoint).toBeUndefined();
+    expect(await readFile(join(dir, 'jobs', `${job.id}.json`), 'utf8')).not.toContain('upload.example');
+  });
+
+  it('says why there is no proxy without saying where files are on this computer', async () => {
+    const drive = join(dir, 'drive');
+    makeClip(join(drive, 'Keynote.mov'), { seconds: 1 });
+    const recs = await scanVolume(await describeFolder(drive, 'drive', null, true));
+    const staging = join(dir, 'staging');
+    const raid = new FolderDestination(preset({ id: 'raid', name: 'RAID', kind: 'folder', config: { path: join(dir, 'raid') }, modifications: { split: false, renameTemplate: null, folderTemplate: '', sidecars: { sha256: false, md5: false }, proxies: true } }));
+    const store = new JobStore(join(dir, 'jobs'));
+    await store.load();
+    const r = new TransferRunner(store, {
+      stagingDir: staging,
+      retryDelayMs: 1,
+      report: { branding: () => reportBranding(null) },
+      proxyMaker: { canMake: () => true, make: async (_it, input, out) => Promise.reject(new Error(`ENOENT: no such file or directory, open '${out}' (from ${input})`)) }
+    });
+    r.setDestination(raid);
+    const warnings: string[] = [];
+    r.on('warning', (_j, w: string) => warnings.push(w));
+    const job = await store.create(jobFromRecordings({ recordings: recs, destinations: [raid] }));
+    r.start();
+    const done = await r.waitFor(job.id);
+    await r.stop();
+    const err = done.items[0].deliveries.raid.proxyError!;
+    expect(err).toContain('the staging folder');
+    expect(err).toContain('RAID/Keynote.mov');
+    expect(err).not.toContain(dir);
+    expect(warnings.join('\n')).not.toContain(dir);
+    const report = (await readdir(join(dir, 'raid'))).find((n) => n.endsWith('.html'))!;
+    const html = await readFile(join(dir, 'raid', report), 'utf8');
+    expect(html).toContain('No proxy:');
+    expect(html).not.toContain(dir);
+  });
+
+  it('reports an ffmpeg failure by its last real line, with file names in place of paths', async () => {
+    const stderr = ['frame=12', 'out_time_us=400000', 'progress=continue', '[in#0 @ 0x55d5] Error opening input: Invalid data', 'Error opening input file /Users/sam/Library/Application Support/camera-dit/staging/j/i/Keynote.mov.', 'speed=1.2x', 'progress=end', ''].join('\n');
+    expect(toolReason(new ToolError('/Applications/camera-dit.app/Contents/Resources/bin/ffmpeg', 183, stderr), ['/Users/sam/Library/Application Support/camera-dit/staging/j/i/Keynote.mov'])).toBe('Error opening input file Keynote.mov.');
+    const bad = join(dir, 'in a folder', 'Broken.mov');
+    await mkdir(join(dir, 'in a folder'));
+    await writeFile(bad, Buffer.alloc(4096, 1));
+    const made = new FfmpegProxyMaker({ hardware: false }).make({ duration: 1, media: { videoCodec: 'h264' } } as never, bad, join(dir, 'out', 'Broken_proxy.mov'), [], { signal: new AbortController().signal });
+    await expect(made).rejects.toThrow(/^ffmpeg could not convert it: /);
+    await expect(made).rejects.not.toThrow(dir);
   });
 });
 

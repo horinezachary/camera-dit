@@ -33,6 +33,8 @@ export interface Delivery {
   checkpoint?: unknown;
   error?: string;
   attempts: number;
+  /** Where the proxy lands, relative to the destination root. Chosen once, like plannedRelPath, and never a name already in use. */
+  proxyPlannedRelPath?: string;
   /** The recording's proxy at this destination, when the preset asks for proxies. */
   proxy?: DeliveredFile;
   proxyCheckpoint?: unknown;

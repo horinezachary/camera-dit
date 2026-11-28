@@ -15,7 +15,8 @@
 
 import { EventEmitter } from 'node:events';
 import { access, mkdir, rm, stat, statfs } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { homedir } from 'node:os';
+import { basename, isAbsolute, join, parse, resolve } from 'node:path';
 import { TargetExistsError, verifiedCopy } from './copy.js';
 import type { DestinationDriver } from './destinations/types.js';
 import { effectivePartBytes } from './destinations/types.js';
@@ -26,6 +27,7 @@ import { expandFolder, expandName, joinRel, localDate, uniqueName, type NameCont
 import { addMhlGeneration, modifiedAt, type MhlFile } from './mhl.js';
 import { proxyName, type ProxyMaker } from './proxy.js';
 import { renderReportHtml, reportBaseName, type ReportOptions } from './report.js';
+import { tools } from './tools.js';
 import { ENGINE_VERSION } from './version.js';
 
 export interface Splitter {
@@ -517,6 +519,67 @@ export class TransferRunner extends EventEmitter {
     return p;
   }
 
+  /** Proxy places handed out since the app started, by destination, so two jobs running together can't choose the same one. */
+  private readonly proxyPlaces = new Map<string, Set<string>>();
+
+  /**
+   * Chooses where the item's proxy goes, once, so a resume writes the same place. Recordings can share a name apart
+   * from the extension ("A001.mov" and "A001.mp4") and their proxies would both be "A001_proxy.mov": the second
+   * becomes "A001_proxy (2).mov". A name any job has used or planned at this destination, or that is already in a
+   * folder destination, is never chosen, so a proxy never replaces a file that is there.
+   */
+  private async planProxyPath(jobId: string, itemId: string, destId: string): Promise<string> {
+    const del = this.store.get(jobId)!.items.find((x) => x.id === itemId)!.deliveries[destId];
+    if (del.proxyPlannedRelPath) return del.proxyPlannedRelPath;
+    const wanted = proxyRelPath(del.plannedRelPath ?? del.files[0].relPath);
+    const slash = wanted.lastIndexOf('/');
+    const folder = slash >= 0 ? wanted.slice(0, slash) : '';
+    const name = wanted.slice(slash + 1);
+    const prefix = folder ? `${folder.toLowerCase()}/` : '';
+    const taken = new Set<string>();
+    for (const j of this.store.list()) {
+      for (const it of j.items) {
+        const x = it.deliveries[destId];
+        if (!x) continue;
+        for (const p of [x.plannedRelPath, x.proxyPlannedRelPath, x.proxy?.relPath, ...x.files.map((f) => f.relPath)]) if (p) taken.add(p.toLowerCase());
+      }
+    }
+    const places = this.proxyPlaces.get(destId) ?? new Set<string>();
+    this.proxyPlaces.set(destId, places);
+    const root = this.dest(destId).localRoot();
+    for (;;) {
+      const names = new Set([...taken, ...places].filter((p) => p.startsWith(prefix) && !p.slice(prefix.length).includes('/')).map((p) => p.slice(prefix.length)));
+      const rel = joinRel(folder, uniqueName(name, names));
+      // Taken in the same step as it is chosen, before anything waits, so no other job can be given it meanwhile.
+      places.add(rel.toLowerCase());
+      if (root && (await exists(join(root, ...rel.split('/'))))) continue;
+      await this.setDelivery(jobId, itemId, destId, (x) => (x.proxyPlannedRelPath = rel));
+      return rel;
+    }
+  }
+
+  /**
+   * Error text that can go in a report a client reads: folders on this computer are named, not spelled out, so the
+   * operator's user name and where the app keeps its files stay out of it.
+   */
+  private publicMessage(message: string): string {
+    const swaps: [string, string][] = [[this.opts.stagingDir, 'the staging folder']];
+    for (const d of this.destinations.values()) {
+      const root = d.localRoot();
+      if (root) swaps.push([root, d.preset.name]);
+    }
+    for (const t of [tools.ffmpeg, tools.ffprobe]) if (isAbsolute(t)) swaps.push([t, parse(t).name]);
+    swaps.push([homedir(), '~']);
+    const all = swaps.flatMap(([from, to]) => [[from, to], [resolve(from), to]] as [string, string][]).filter(([from]) => from && from !== parse(from).root);
+    let out = message;
+    // Longest first, so the staging folder inside the home folder is named as itself.
+    for (const [from, to] of all.sort((a, b) => b[0].length - a[0].length)) {
+      // Only where the folder's name ends there: "/Users/sam" is not part of "/Users/samantha".
+      out = out.replace(new RegExp(`${from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'g'), () => to);
+    }
+    return out;
+  }
+
   /** Sends the proxy once the recording itself is verified there. A proxy that can't be made is a warning only. */
   private async deliverProxy(jobId: string, itemId: string, destId: string, algos: HashAlgo[], signal: AbortSignal): Promise<void> {
     const d = this.dest(destId);
@@ -530,7 +593,7 @@ export class TransferRunner extends EventEmitter {
       if (!maker) throw new Error('proxies are not set up');
       if (!maker.canMake(item)) throw new Error(`its format (${item.media?.videoCodec ?? 'unknown'}) can't be decoded here`);
       const proxy = await this.ensureProxy(jobId, itemId, algos, signal);
-      const rel = proxyRelPath(del.plannedRelPath ?? del.files[0].relPath);
+      const rel = await this.planProxyPath(jobId, itemId, destId);
       const file = { localPath: proxy.path, relPath: rel, size: proxy.size, hashes: proxy.hashes };
       for (let attempt = 1; ; attempt++) {
         try {
@@ -556,8 +619,13 @@ export class TransferRunner extends EventEmitter {
       }
     } catch (err) {
       if (signal.aborted) throw signal.reason;
-      const message = err instanceof Error ? err.message : String(err);
-      await this.setDelivery(jobId, itemId, destId, (x) => (x.proxyError = message));
+      const message = this.publicMessage(err instanceof Error ? err.message : String(err));
+      await this.setDelivery(jobId, itemId, destId, (x) => {
+        x.proxyError = message;
+        // An upload that has been given up on leaves nothing to resume. Its session address lets whoever holds it
+        // write to that upload, so it does not stay in the job file.
+        x.proxyCheckpoint = undefined;
+      });
       this.emit('warning', this.store.get(jobId), `No proxy of ${item.title} for ${d.preset.name}: ${message}`);
     }
   }
