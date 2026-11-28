@@ -36,6 +36,20 @@ afterEach(async () => {
 });
 
 describe('AppCore', () => {
+  it('explains a Keychain prompt while it is up, and opens without waiting for it', async () => {
+    let answer!: () => void;
+    const held = new MemorySecretStore();
+    const get = held.get.bind(held);
+    held.get = (k) => new Promise((r) => (answer = () => r(get(k))));
+    const c = await makeCore({ secrets: held, dataDir: join(dir, 'held') });
+    c.keychainWaiting(true);
+    expect(c.snapshot().notices.map((n) => n.message).join()).toMatch(/Always Allow/);
+    c.keychainWaiting(false);
+    expect(c.snapshot().notices).toEqual([]);
+    answer();
+    await c.close();
+  });
+
   it('only exposes calls that exist', () => {
     for (const m of CORE_METHODS) expect(typeof (core as unknown as Record<string, unknown>)[m]).toBe('function');
   });
@@ -318,6 +332,51 @@ describe('EncryptedFileSecretStore', () => {
     const b = new EncryptedFileSecretStore(file, cipher);
     expect(await b.get('token:box:me')).toBe('{"accessToken":"secret-token"}');
     expect(await b.get('client:box')).toBeNull();
+  });
+
+  it('moves sign-ins saved under the old key into the new one, once', async () => {
+    const oldFile = join(dir, 'secrets.bin');
+    await writeFile(oldFile, await cipher.encrypt('{"token:box:me":"old-token"}'));
+    let reads = 0;
+    const legacy = { file: oldFile, read: async () => (reads++, '{"token:box:me":"old-token"}') };
+    const a = new EncryptedFileSecretStore(join(dir, 'sign-ins.bin'), cipher, { legacy });
+    // Reads that start together share one trip to the keychain.
+    const [x, y] = await Promise.all([a.get('token:box:me'), a.keys('token:')]);
+    expect(x).toBe('old-token');
+    expect(y).toEqual(['token:box:me']);
+    expect(reads).toBe(1);
+    await expect(readFile(oldFile)).rejects.toThrow();
+    const b = new EncryptedFileSecretStore(join(dir, 'sign-ins.bin'), cipher, { legacy });
+    expect(await b.get('token:box:me')).toBe('old-token');
+    expect(reads).toBe(1);
+  });
+
+  it('starts empty and says so when the old key is refused, without asking again', async () => {
+    const oldFile = join(dir, 'secrets.bin');
+    await writeFile(oldFile, 'x');
+    let lost = 0;
+    const legacy = { file: oldFile, read: async () => Promise.reject(new Error('denied')) };
+    const a = new EncryptedFileSecretStore(join(dir, 'sign-ins.bin'), cipher, { legacy });
+    a.events = { lost: () => lost++ };
+    expect(await a.get('token:box:me')).toBeNull();
+    expect(lost).toBe(1);
+    await expect(readFile(oldFile)).rejects.toThrow();
+  });
+
+  it('says when opening the sign-ins is waiting on the operator', async () => {
+    const seen: boolean[] = [];
+    let answer!: () => void;
+    const slow: Cipher = { ...cipher, decrypt: (b) => new Promise((r) => (answer = () => r(cipher.decrypt(b)))) };
+    const file = join(dir, 'slow.bin');
+    await writeFile(file, await cipher.encrypt('{"a":"1"}'));
+    const s = new EncryptedFileSecretStore(file, slow, { slowMs: 10 });
+    s.events = { waiting: (w) => seen.push(w) };
+    const got = s.get('a');
+    await new Promise((r) => setTimeout(r, 40));
+    expect(seen).toEqual([true]);
+    answer();
+    expect(await got).toBe('1');
+    expect(seen).toEqual([true, false]);
   });
 
   it('refuses to work without the keychain', async () => {
