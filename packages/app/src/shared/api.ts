@@ -184,4 +184,6 @@ export interface DitBridge {
   chooseThemeFile(): Promise<string | null>;
   reveal(path: string): Promise<void>;
   openLink(url: string): Promise<void>;
+  /** "darwin" or "win32": the window leaves room for the Mac window buttons. */
+  platform: string;
 }

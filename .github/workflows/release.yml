@@ -1,0 +1,53 @@
+name: release
+# Builds the installers: DMG and zip for Apple silicon and Intel Macs, and an NSIS installer for Windows, each with
+# its own ffmpeg and ffprobe. Run it by hand from the Actions tab, or push a tag like v0.1.0.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            target: --mac
+            ffmpeg: "mac arm64,mac x64"
+          - os: windows-latest
+            target: --win
+            ffmpeg: "win x64"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Fetch ffmpeg
+        shell: bash
+        working-directory: packages/app
+        run: |
+          IFS=',' read -ra targets <<< "${{ matrix.ffmpeg }}"
+          for t in "${targets[@]}"; do node scripts/fetch-ffmpeg.mjs $t; done
+      - name: Build installers
+        working-directory: packages/app
+        run: npm run dist -- ${{ matrix.target }}
+        env:
+          # Signing and notarising happen when these secrets are set; without them the build is unsigned.
+          CSC_LINK: ${{ secrets.MAC_CERT_P12_BASE64 }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          CSC_IDENTITY_AUTO_DISCOVERY: ${{ secrets.MAC_CERT_P12_BASE64 != '' }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: camera-dit-${{ runner.os }}
+          path: |
+            packages/app/release/*.dmg
+            packages/app/release/*.zip
+            packages/app/release/*.exe
+          if-no-files-found: error

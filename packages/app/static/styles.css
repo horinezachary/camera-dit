@@ -183,7 +183,7 @@ label.check {
 .topbar .brand {
   font-weight: 700;
   letter-spacing: 0.02em;
-  padding-left: 64px; /* room for the macOS window buttons */
+
 }
 
 .tabs {
@@ -774,4 +774,9 @@ table.items tr:last-child td {
   border: none;
   color: var(--muted);
   padding: 0 2px;
+}
+
+/* The Mac window buttons sit over the top bar. */
+.platform-darwin .topbar .brand {
+  padding-left: 64px;
 }

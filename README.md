@@ -53,3 +53,28 @@ Each cloud service signs in through an app your organisation registers once. Put
   `Sites.ReadWrite.All`, `User.Read`, `offline_access`. Copy the client (application) ID and the tenant.
 
 Client secrets and every sign-in are kept encrypted with a key held by the system keychain.
+
+## Windows
+
+The app runs on Windows too. Drives in USB sleds and card readers are found with a PowerShell query of USB, SD and
+removable disks that have a drive letter; the system drive is never offered. File and folder names that Windows
+refuses (`CON`, `AUX`, `COM1` and so on) get a `_` in front when they are written to a destination.
+
+## Building installers
+
+Each installer carries its own ffmpeg and ffprobe, so nothing needs installing on the Mac or PC it goes to.
+
+```sh
+cd packages/app
+node scripts/fetch-ffmpeg.mjs mac arm64   # or: mac x64, win x64; no arguments means this machine
+npm run dist -- --mac                     # or --win; installers land in packages/app/release
+```
+
+The **release** workflow does the same on GitHub's Mac and Windows machines when run from the Actions tab or when a
+`v*` tag is pushed, and keeps the DMG, zip and setup `.exe` as downloads. Builds are unsigned unless these repository
+secrets are set: `MAC_CERT_P12_BASE64` and `MAC_CERT_PASSWORD` (a Developer ID Application certificate), and
+`APPLE_ID`, `APPLE_APP_PASSWORD` and `APPLE_TEAM_ID` for notarising. An unsigned Mac build opens with right-click,
+**Open**; an unsigned Windows installer shows a SmartScreen warning first.
+
+The ffmpeg builds come from public static builds (GPL). Set `FFMPEG_URL` and `FFPROBE_URL` to pin a version for a
+release.

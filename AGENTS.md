@@ -12,6 +12,7 @@ project's design doc, "Show Record Transfer Tool: Design".
 | `npm test` | `tsc -b` (builds everything), then all Vitest suites. CI runs exactly this |
 | `npx vitest run packages/engine/test/hash.test.ts` | One file (run `npm run build` first if sources changed) |
 | `npm start` | Builds and opens the desktop app. `DIT_DATA_DIR=/some/folder npm start` keeps settings and jobs apart from your real ones |
+| `npm run dist -w @dit/app -- --mac` | Builds installers into `packages/app/release` (`--win` for Windows). Run `node scripts/fetch-ffmpeg.mjs` in `packages/app` first so ffmpeg is bundled |
 
 Tests that touch media need `ffmpeg` and `ffprobe` on the PATH.
 

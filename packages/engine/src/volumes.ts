@@ -135,8 +135,57 @@ export async function describeFolder(mountPoint: string, name: string, fileSyste
   return { id: `${manual ? 'folder' : 'dev'}:${st.dev}:${st.ino}`, name, mountPoint, fileSystem, totalBytes: total, freeBytes: free, manual };
 }
 
+// USB disks (sleds and card readers) and anything Windows calls removable, with a drive letter. A sled shows as a
+// fixed disk on a USB bus, so asking only for removable drives would miss it.
+const WINDOWS_QUERY = [
+  "$ErrorActionPreference = 'SilentlyContinue'",
+  "$usb = Get-Disk | Where-Object { 'USB','SD','MMC' -contains $_.BusType } | Get-Partition | Get-Volume",
+  "$rem = Get-Volume | Where-Object { $_.DriveType -eq 'Removable' }",
+  "@($usb) + @($rem) | Where-Object { $_.DriveLetter } | Sort-Object UniqueId -Unique | Select-Object DriveLetter,FileSystemLabel,FileSystem,Size,SizeRemaining,UniqueId | ConvertTo-Json -Compress"
+].join('; ');
+
+interface WinVolume {
+  DriveLetter: string | null;
+  FileSystemLabel: string | null;
+  FileSystem: string | null;
+  Size: number | null;
+  SizeRemaining: number | null;
+  UniqueId: string | null;
+}
+
+/** Reads PowerShell's JSON, which is one object for one volume and an array for several. */
+export function parseWindowsVolumes(json: string, systemDrive = 'C:'): Volume[] {
+  if (!json.trim()) return [];
+  const raw = JSON.parse(json) as WinVolume | WinVolume[];
+  const list = Array.isArray(raw) ? raw : [raw];
+  return list
+    .filter((v) => v.DriveLetter && `${v.DriveLetter}:`.toUpperCase() !== systemDrive.toUpperCase())
+    .map((v) => ({
+      id: v.UniqueId ?? `${v.DriveLetter}:${v.Size ?? 0}`,
+      name: v.FileSystemLabel || `Drive ${v.DriveLetter}`,
+      mountPoint: `${v.DriveLetter}:\\`,
+      fileSystem: v.FileSystem,
+      totalBytes: v.Size,
+      freeBytes: v.SizeRemaining
+    }));
+}
+
+export class WindowsVolumes implements VolumeProvider {
+  watchRoots(): string[] {
+    // Windows has no folder that changes when a drive arrives; the watcher's poll finds it.
+    return [];
+  }
+
+  async list(): Promise<Volume[]> {
+    const { stdout } = await execFileP('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_QUERY], { windowsHide: true, timeout: 20_000 });
+    return parseWindowsVolumes(stdout, process.env.SystemDrive ?? 'C:');
+  }
+}
+
 export function defaultVolumeProvider(): VolumeProvider {
-  return process.platform === 'darwin' ? new MacVolumes() : new LinuxVolumes();
+  if (process.platform === 'darwin') return new MacVolumes();
+  if (process.platform === 'win32') return new WindowsVolumes();
+  return new LinuxVolumes();
 }
 
 /** Emits 'added' and 'removed' with a Volume as drives come and go. */
