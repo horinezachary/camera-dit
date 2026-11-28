@@ -87,10 +87,49 @@ npm run dist -- --mac                     # or --win; installers land in package
 ```
 
 The **release** workflow does the same on GitHub's Mac and Windows machines when run from the Actions tab or when a
-`v*` tag is pushed, and keeps the DMG, zip and setup `.exe` as downloads. Builds are unsigned unless these repository
-secrets are set: `MAC_CERT_P12_BASE64` and `MAC_CERT_PASSWORD` (a Developer ID Application certificate), and
-`APPLE_ID`, `APPLE_APP_PASSWORD` and `APPLE_TEAM_ID` for notarising. An unsigned Mac build opens with right-click,
-**Open**; an unsigned Windows installer shows a SmartScreen warning first.
+`v*` tag is pushed, and keeps the DMG, zip and setup `.exe` as downloads. Each platform is signed once its settings
+are in the repository (**Settings → Secrets and variables → Actions**) and builds unsigned until then: an unsigned
+Mac build opens with right-click, **Open**, and an unsigned Windows installer shows a SmartScreen warning first.
+
+### Signing for macOS
+
+1. In your Apple Developer account, make a **Developer ID Application** certificate and export it from Keychain
+   Access as a `.p12` with a password.
+2. Make an app-specific password for your Apple ID at appleid.apple.com, and note your team ID (Membership page).
+3. Add these repository secrets:
+
+| Secret | Value |
+| --- | --- |
+| `MAC_CERT_P12_BASE64` | The `.p12`, base64 encoded (`base64 -i cert.p12 \| pbcopy`) |
+| `MAC_CERT_PASSWORD` | The `.p12` password |
+| `APPLE_ID` | The Apple ID email |
+| `APPLE_APP_PASSWORD` | The app-specific password |
+| `APPLE_TEAM_ID` | The team ID |
+
+The app is then signed with the hardened runtime and notarised by Apple, so it opens without a warning.
+
+### Signing for Windows (Azure Trusted Signing)
+
+Windows signing keys now have to live on secure hardware, so Windows builds are signed through Azure Trusted Signing
+rather than a certificate file.
+
+1. In Azure, create a **Trusted Signing account** and complete identity validation for the organisation. Then create
+   a **Public Trust** certificate profile.
+2. In Microsoft Entra ID, register an app and make it a client secret. On the signing account, give that app the
+   **Trusted Signing Certificate Profile Signer** role.
+3. Add these repository **secrets**: `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and `AZURE_CLIENT_SECRET`, from the app
+   registration.
+4. Add these repository **variables**:
+
+| Variable | Value |
+| --- | --- |
+| `AZURE_SIGNING_ENDPOINT` | The account's endpoint for its region, such as `https://wus2.codesigning.azure.net` |
+| `AZURE_SIGNING_ACCOUNT` | The Trusted Signing account name |
+| `AZURE_CERT_PROFILE` | The certificate profile name |
+| `AZURE_PUBLISHER_NAME` | The organisation name exactly as validated (the certificate's subject CN) |
+
+Signing switches on when `AZURE_CLIENT_ID` is set, and the app and its installer are then signed. It costs about $10 a
+month on the Basic plan.
 
 The ffmpeg builds come from public static builds (GPL). Set `FFMPEG_URL` and `FFPROBE_URL` to pin a version for a
 release.
