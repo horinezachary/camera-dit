@@ -71,6 +71,8 @@ async function createWindow(): Promise<void> {
 
 app.whenReady().then(async () => {
   useBundledTools();
+  // Installers carry the icon in their bundle; `npm start` runs plain Electron, so show ours in the Dock there too.
+  if (!app.isPackaged && process.platform === 'darwin') app.dock?.setIcon(join(appRoot, 'icons', 'icon.png'));
   // DIT_DATA_DIR keeps test and demo runs apart from the operator's real settings.
   const dataDir = process.env.DIT_DATA_DIR || app.getPath('userData');
   const thumbs = join(dataDir, 'thumbnails');

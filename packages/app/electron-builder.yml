@@ -16,6 +16,7 @@ extraResources:
     to: bin
 asar: true
 mac:
+  icon: icons/icon.icns
   category: public.app-category.video
   hardenedRuntime: true
   target:
@@ -24,6 +25,7 @@ mac:
     - target: zip
       arch: [arm64, x64]
 win:
+  icon: icons/icon.ico
   target:
     - target: nsis
       arch: [x64]
@@ -31,6 +33,7 @@ nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
 linux:
+  icon: icons/png
   executableName: camera-dit
   target: [dir]
 publish: null
