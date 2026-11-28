@@ -13,7 +13,6 @@ project's design doc, "Show Record Transfer Tool: Design".
 | `npx vitest run packages/engine/test/hash.test.ts` | One file (run `npm run build` first if sources changed) |
 | `npm start` | Builds and opens the desktop app. `DIT_DATA_DIR=/some/folder npm start` keeps settings and jobs apart from your real ones |
 | `npm run dist -w @dit/app -- --mac` | Builds installers into `packages/app/release` (`--win` for Windows). Run `node scripts/fetch-ffmpeg.mjs` in `packages/app` first so ffmpeg is bundled |
-| `git tag v0.2.0 && git push origin v0.2.0` | Releases a version: the release workflow publishes installers and the update feed to GitHub Releases |
 
 Tests that touch media need `ffmpeg` and `ffprobe` on the PATH.
 
@@ -39,6 +38,8 @@ Tests that touch media need `ffmpeg` and `ffprobe` on the PATH.
 ## Conventions
 
 - Features go on a branch and a pull request titled `feat: ...`; fixes are `fix: ...`. Zac reviews and merges.
+  Every merge to main is a release: `feat:` bumps minor, `!:`/`BREAKING CHANGE` major, anything else patch,
+  `[skip release]` none (`.github/scripts/next-version.sh`). Never bump `package.json` versions; the tag is the version.
 - TypeScript, ES modules, Node 22, Vitest. Comments explain why, in plain sentences. User-facing text is short and
   plain, without jargon.
 - Update this file and the README when behaviour they describe changes.

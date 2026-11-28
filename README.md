@@ -123,10 +123,22 @@ Mac build opens with right-click, **Open**, and an unsigned Windows installer sh
 
 ### Releases and updates
 
-To release a version, push a tag: `git tag v0.2.0 && git push origin v0.2.0`. The tag is the version, so
-`package.json` isn't changed. The release workflow builds both platforms, then publishes one GitHub Release with the
-installers and the update files (`latest.yml`, `latest-mac.yml` and the `.blockmap`s). A tag with a hyphen, such as
-`v0.3.0-beta.1`, is published as a pre-release, and installed copies skip it.
+Every merge to main is a release, versioned the same way as the Rack Control Surface app. The release workflow
+works out the next version from the PR title and commit messages since the last tag:
+
+| Message | Bump |
+| --- | --- |
+| `feat!: ...`, `fix(scope)!: ...`, or `BREAKING CHANGE` anywhere | Major: 1.4.2 → 2.0.0 |
+| `feat: ...` or `feat(scope): ...` | Minor: 1.4.2 → 1.5.0 |
+| Anything else (`fix:`, `docs:` ...) | Patch: 1.4.2 → 1.4.3 |
+
+Put `[skip release]` in a PR's title or a commit message to merge without a release. The first release is 0.1.0.
+
+The workflow builds both platforms, tags the merge commit (`v1.5.0`), then publishes one GitHub Release with the
+installers, the update files (`latest.yml`, `latest-mac.yml` and the `.blockmap`s) and notes listing the merged PRs.
+The tag is the version, so `package.json` is never bumped. The Windows build runs on Zac's PC; a release waits for it
+while that computer is off. Running the workflow by hand from the Actions tab makes a test build instead: installers
+as workflow artifacts, numbered like `1.5.0-test.12`, with nothing tagged or published.
 
 Installed copies check that repository's releases a few seconds after they start and every six hours after that.
 **Settings → Updates** shows the version and has **Check now**. A transfer always comes first:
