@@ -1,0 +1,187 @@
+// What the window and the app's main process say to each other. The window only ever sees this: no file system, no
+// tokens, no engine objects, just plain data and a fixed list of calls.
+
+import type { DestinationKind, DestinationPreset, Job, Modifications, PlanSummary, Recording, ReportBranding, TransferStage, Volume } from '@dit/engine';
+
+export type CloudKind = Exclude<DestinationKind, 'folder'>;
+
+export interface RecordingView extends Recording {
+  /** thumb: URLs the window can show. */
+  thumbUrls: string[];
+  /** Where this recording has already been delivered, from earlier transfers. */
+  delivered: { destinationName: string; at: string }[];
+}
+
+export interface DriveView {
+  volume: Volume;
+  label: string | null;
+  state: 'scanning' | 'ready' | 'error';
+  progress?: { done: number; total: number };
+  error?: string;
+  recordings: RecordingView[];
+  /** Transfers still reading from this drive. Zero means it is safe to remove. */
+  reading: number;
+}
+
+export interface AccountView {
+  key: string;
+  kind: CloudKind;
+  label: string;
+}
+
+export interface PresetView extends DestinationPreset {
+  /** Plain words for where it goes: a path, or "Box: Client Show". */
+  where: string;
+  /** Why it can't be used right now (signed out, folder missing), if so. */
+  problem: string | null;
+}
+
+export interface ItemProgress {
+  stage: TransferStage;
+  bytes: number;
+  total: number;
+  destinationId?: string;
+}
+
+export interface JobView extends Job {
+  /** Latest progress per item and stage, keyed `${itemId}` or `${itemId}:${destinationId}`. */
+  progress: Record<string, ItemProgress>;
+  /** The drive has been read in full and can be removed. */
+  released: boolean;
+}
+
+export interface ClientSettings {
+  box: { clientId: string; hasSecret: boolean; redirectPort: number };
+  gdrive: { clientId: string; hasSecret: boolean };
+  onedrive: { clientId: string; tenant: string };
+}
+
+export interface SettingsView {
+  operator: string;
+  stagingDir: string;
+  sourceCheck: boolean;
+  theme: { name: string; title: string } | null;
+  branding: ReportBranding;
+  clients: ClientSettings;
+}
+
+export interface Notice {
+  id: number;
+  at: string;
+  level: 'info' | 'warning' | 'error';
+  message: string;
+}
+
+export interface AppState {
+  drives: DriveView[];
+  presets: PresetView[];
+  accounts: AccountView[];
+  jobs: JobView[];
+  settings: SettingsView;
+  notices: Notice[];
+}
+
+export interface PlanRequest {
+  volumeId: string;
+  recordingIds: string[];
+  destinationIds: string[];
+  show?: string;
+}
+
+export interface PlanView {
+  summary: PlanSummary;
+  warnings: string[];
+}
+
+/** One row in a cloud folder picker. `ref` is opaque: pass it back to browse deeper or to make a preset. */
+export interface BrowseEntry {
+  ref: string;
+  name: string;
+  kind: 'drive' | 'site' | 'library' | 'folder';
+  /** Files can go here (a folder, a shared drive's root or a library's root). */
+  selectable: boolean;
+}
+
+export interface PresetInput {
+  id?: string;
+  name: string;
+  kind: DestinationKind;
+  /** Folder presets: the path. Cloud presets: a BrowseEntry ref and the account. */
+  path?: string;
+  ref?: string;
+  accountKey?: string;
+  where?: string;
+  partGB?: number | null;
+  modifications: Modifications;
+}
+
+export interface SettingsInput {
+  operator?: string;
+  stagingDir?: string;
+  sourceCheck?: boolean;
+  clients?: {
+    box?: { clientId?: string; secret?: string; redirectPort?: number };
+    gdrive?: { clientId?: string; secret?: string };
+    onedrive?: { clientId?: string; tenant?: string };
+  };
+}
+
+/** The calls the window can make. Every one returns a promise over IPC. */
+export interface CoreApi {
+  getState(): Promise<AppState>;
+  rescan(volumeId: string): Promise<void>;
+  setDriveLabel(volumeId: string, label: string): Promise<void>;
+  addFolderAsDrive(path: string): Promise<void>;
+  removeFolderDrive(volumeId: string): Promise<void>;
+  plan(req: PlanRequest): Promise<PlanView>;
+  start(req: PlanRequest): Promise<string>;
+  pause(jobId: string): Promise<void>;
+  resume(jobId: string): Promise<void>;
+  cancel(jobId: string): Promise<void>;
+  setPriority(jobId: string, priority: number): Promise<void>;
+  removeJob(jobId: string): Promise<void>;
+  signIn(kind: CloudKind): Promise<AccountView>;
+  signOut(accountKey: string): Promise<void>;
+  browse(accountKey: string, ref: string | null): Promise<BrowseEntry[]>;
+  savePreset(p: PresetInput): Promise<PresetView>;
+  deletePreset(id: string): Promise<void>;
+  importTheme(text: string): Promise<void>;
+  clearTheme(): Promise<void>;
+  saveSettings(s: SettingsInput): Promise<void>;
+  dismissNotice(id: number): Promise<void>;
+}
+
+export const CORE_METHODS: (keyof CoreApi)[] = [
+  'getState',
+  'rescan',
+  'setDriveLabel',
+  'addFolderAsDrive',
+  'removeFolderDrive',
+  'plan',
+  'start',
+  'pause',
+  'resume',
+  'cancel',
+  'setPriority',
+  'removeJob',
+  'signIn',
+  'signOut',
+  'browse',
+  'savePreset',
+  'deletePreset',
+  'importTheme',
+  'clearTheme',
+  'saveSettings',
+  'dismissNotice'
+];
+
+/** What the preload script puts on window.dit. */
+export interface DitBridge {
+  call<K extends keyof CoreApi>(method: K, ...args: Parameters<CoreApi[K]>): ReturnType<CoreApi[K]>;
+  onState(cb: (s: AppState) => void): void;
+  onProgress(cb: (jobId: string, progress: Record<string, ItemProgress>) => void): void;
+  chooseFolder(title: string): Promise<string | null>;
+  chooseThemeFile(): Promise<string | null>;
+  reveal(path: string): Promise<void>;
+  openLink(url: string): Promise<void>;
+}
