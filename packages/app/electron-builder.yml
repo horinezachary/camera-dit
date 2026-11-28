@@ -1,4 +1,6 @@
 # Installers: a DMG and zip for each Mac architecture (updates use the zip), and an NSIS installer for Windows.
+# The Mac files come out as camera-dit-<version>-mac-arm64|x64.<ext>; `npm run dist` then renames them for Apple
+# silicon and Intel (scripts/mac-download-names.mjs).
 # Run `npm run dist` after `node scripts/fetch-ffmpeg.mjs` for the target; the release workflow does both.
 appId: com.horinetech.camera-dit
 productName: camera-dit
@@ -19,6 +21,7 @@ mac:
   icon: icons/icon.icns
   category: public.app-category.video
   hardenedRuntime: true
+  artifactName: ${productName}-${version}-mac-${arch}.${ext}
   target:
     - target: dmg
       arch: [arm64, x64]

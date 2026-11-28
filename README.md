@@ -121,7 +121,18 @@ npm run dist -- --mac                     # or --win; installers land in package
 ```
 
 The **release** workflow does the same, on GitHub's Mac machines and on Zac's own Windows PC (a self-hosted runner
-labelled `camera-dit`), when run from the Actions tab or when a `v*` tag is pushed, and keeps the DMG, zip and setup `.exe` as downloads. Each platform is signed once its settings
+labelled `camera-dit`), on every merge to main and when run from the Actions tab. Each release has these downloads:
+
+| File | For |
+| --- | --- |
+| `camera-dit-<version>-mac-apple-silicon.dmg` | Macs with Apple silicon (M1 and later) |
+| `camera-dit-<version>-mac-intel.dmg` | Macs with an Intel processor |
+| `camera-dit-Setup-<version>.exe` | Windows (64-bit) |
+
+The Mac zips (`-mac-apple-silicon-arm64.zip`, `-mac-intel-x64.zip`), the blockmaps and `latest*.yml` are what
+installed copies update from. The updater picks the Apple silicon zip by the `arm64` in its name, so the zips keep
+it; `scripts/mac-download-names.mjs` gives the Mac files these names after electron-builder runs, and rewrites
+`latest-mac.yml` to match. Each platform is signed once its settings
 are in the repository (**Settings → Secrets and variables → Actions**) and builds unsigned until then: an unsigned
 Mac build opens with right-click, **Open**, and an unsigned Windows installer shows a SmartScreen warning first.
 
